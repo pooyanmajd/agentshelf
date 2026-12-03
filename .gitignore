@@ -1,0 +1,15 @@
+.gradle/
+**/build/
+.idea/
+.agents/
+.codex/
+.kotlin/
+opencode.jsonc
+local.properties
+.env
+.env.*
+*.jks
+*.keystore
+**/node_modules/
+
+/skills/
