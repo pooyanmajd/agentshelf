@@ -6,15 +6,27 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.agentshelf.app.data.AppearancePreference
+import com.agentshelf.app.data.AppShellStore
 import com.agentshelf.app.data.MiniAppGenerationException
 import com.agentshelf.app.data.MiniAppGenerator
 import com.agentshelf.app.data.MiniAppStore
+import com.agentshelf.app.data.SessionKind
 import com.agentshelf.app.model.SavedMiniApp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+enum class HostDestination {
+    WELCOME,
+    SHELF,
+    CREATE,
+    READER,
+    SETTINGS,
+}
 
 data class ShelfUiState(
     val apps: List<SavedMiniApp> = emptyList(),
@@ -23,18 +35,29 @@ data class ShelfUiState(
     val modelName: String = MiniAppStore.DEFAULT_MODEL,
     val isGenerating: Boolean = false,
     val error: String? = null,
-    val showModelSettings: Boolean = false,
+    val session: SessionKind = SessionKind.NONE,
+    val appearance: AppearancePreference = AppearancePreference.SYSTEM,
+    val destination: HostDestination = HostDestination.WELCOME,
 )
 
 class AgentShelfViewModel(
     private val store: MiniAppStore,
+    private val shellStore: AppShellStore,
     private val generator: MiniAppGenerator,
 ) : ViewModel() {
+    private var generation: Job? = null
+
     var uiState by mutableStateOf(
-        ShelfUiState(
-            apps = store.loadApps(),
-            modelName = store.modelName(),
-        ),
+        run {
+            val session = shellStore.session()
+            ShelfUiState(
+                apps = store.loadApps(),
+                modelName = store.modelName(),
+                session = session,
+                appearance = shellStore.appearance(),
+                destination = if (session == SessionKind.NONE) HostDestination.WELCOME else HostDestination.SHELF,
+            )
+        },
     )
         private set
 
@@ -50,21 +73,78 @@ class AgentShelfViewModel(
         uiState = uiState.copy(modelName = normalized)
         if (normalized.isNotBlank()) {
             runCatching { store.saveModelName(normalized) }
+                .onFailure { error ->
+                    uiState = uiState.copy(error = error.message ?: "Couldn’t save the model name.")
+                }
         }
     }
 
-    fun toggleModelSettings() {
-        uiState = uiState.copy(showModelSettings = !uiState.showModelSettings)
+    fun setAppearance(appearance: AppearancePreference) {
+        shellStore.saveAppearance(appearance)
+        uiState = uiState.copy(appearance = appearance)
+    }
+
+    fun continueAsGuest() {
+        shellStore.saveSession(SessionKind.GUEST)
+        uiState = uiState.copy(session = SessionKind.GUEST, destination = HostDestination.SHELF, error = null)
+    }
+
+    fun completeDeviceSignIn() {
+        shellStore.saveSession(SessionKind.DEVICE)
+        uiState = uiState.copy(session = SessionKind.DEVICE, destination = HostDestination.SHELF, error = null)
+    }
+
+    fun signOut() {
+        generation?.cancel()
+        shellStore.saveSession(SessionKind.NONE)
+        uiState = uiState.copy(
+            session = SessionKind.NONE,
+            isGenerating = false,
+            destination = HostDestination.WELCOME,
+            selectedAppId = null,
+            brief = "",
+            error = null,
+        )
+    }
+
+    fun openShelf() {
+        if (uiState.session != SessionKind.NONE) {
+            uiState = uiState.copy(destination = HostDestination.SHELF, selectedAppId = null, error = null)
+        }
+    }
+
+    fun openCreate() {
+        if (uiState.session != SessionKind.NONE) {
+            uiState = uiState.copy(destination = HostDestination.CREATE, selectedAppId = null, error = null)
+        }
+    }
+
+    fun openSettings() {
+        if (uiState.session != SessionKind.NONE) {
+            uiState = uiState.copy(destination = HostDestination.SETTINGS, selectedAppId = null, error = null)
+        }
     }
 
     fun selectApp(id: String) {
         if (uiState.apps.any { it.id == id }) {
-            uiState = uiState.copy(selectedAppId = id)
+            uiState = uiState.copy(selectedAppId = id, destination = HostDestination.READER, error = null)
         }
     }
 
     fun closeApp() {
-        uiState = uiState.copy(selectedAppId = null)
+        uiState = uiState.copy(selectedAppId = null, destination = HostDestination.SHELF)
+    }
+
+    fun navigateBack() {
+        when (uiState.destination) {
+            HostDestination.READER -> closeApp()
+            HostDestination.CREATE,
+            HostDestination.SETTINGS,
+            -> openShelf()
+            HostDestination.WELCOME,
+            HostDestination.SHELF,
+            -> Unit
+        }
     }
 
     fun dismissError() {
@@ -72,7 +152,7 @@ class AgentShelfViewModel(
     }
 
     fun createMiniApp() {
-        if (uiState.isGenerating) return
+        if (uiState.isGenerating || uiState.session == SessionKind.NONE) return
         val brief = uiState.brief.trim()
         val modelName = uiState.modelName.trim()
         if (brief.isEmpty()) {
@@ -80,12 +160,12 @@ class AgentShelfViewModel(
             return
         }
         if (modelName.isEmpty()) {
-            uiState = uiState.copy(error = "Choose a local Ollama model first.", showModelSettings = true)
+            uiState = uiState.copy(error = "Choose a local Ollama model in Settings first.")
             return
         }
 
         uiState = uiState.copy(isGenerating = true, error = null)
-        viewModelScope.launch {
+        generation = viewModelScope.launch {
             try {
                 val generated = withContext(Dispatchers.IO) { generator.generate(brief, modelName) }
                 val id = MiniAppStore.APP_PREFIX + UUID.randomUUID()
@@ -97,6 +177,11 @@ class AgentShelfViewModel(
                     brief = "",
                     isGenerating = false,
                     error = null,
+                    destination = if (uiState.session == SessionKind.NONE) {
+                        HostDestination.WELCOME
+                    } else {
+                        HostDestination.READER
+                    },
                 )
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -133,12 +218,16 @@ class AgentShelfViewModel(
         private const val MAX_BRIEF_LENGTH = 1_000
         private const val MAX_MODEL_LENGTH = 100
 
-        fun factory(store: MiniAppStore, generator: MiniAppGenerator): ViewModelProvider.Factory {
+        fun factory(
+            store: MiniAppStore,
+            shellStore: AppShellStore,
+            generator: MiniAppGenerator,
+        ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     require(modelClass.isAssignableFrom(AgentShelfViewModel::class.java))
-                    return AgentShelfViewModel(store, generator) as T
+                    return AgentShelfViewModel(store, shellStore, generator) as T
                 }
             }
         }

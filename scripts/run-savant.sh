@@ -56,7 +56,7 @@ elif [[ "${1:-}" == '--review' ]]; then
   prompt="Review the complete AgentShelf working tree including all new files. Read the product contract. Find and fix concrete correctness, security and usability issues in the implementation, development scripts and CI. Add regression coverage for important fixes and remove obsolete task artifacts. Keep changes focused. Run available verification. Do not commit, push or deploy. Report fixes and outstanding issues."
 elif [[ "${1:-}" == '--build' || "${1:-}" == '--design' ]]; then
   if [[ "$1" == '--design' ]]; then
-    prompt="Implement the full UI redesign in docs/DESIGN.md. Use one shell tool call per step. Ensure each successful command returns visible text (after a silent edit, print the changed filenames). The previous run finished inventory only. Start writing the theme, session and screens now. The host supervisor handles Gradle and emulator verification. Read AGENTS.md and inspect the current screens, implement the design in this checkout, run the available tests, and report progress to the live log. Leave commit and push to the supervisor."
+    prompt="Implement the full UI redesign in docs/DESIGN.md. Use one shell tool call per step. Ensure each successful command returns visible text (after a silent edit, print the changed filenames). Implement and verify the screens, theme, and session behavior. The host supervisor handles Gradle and emulator verification. Read AGENTS.md and inspect the current screens, implement the design in this checkout, run the available tests, and report progress to the live log. Leave commit and push to the supervisor."
   fi
   args=(exec --json --sandbox workspace-write -c 'model_reasoning_effort="high"')
   mkdir -p .runs

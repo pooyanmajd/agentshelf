@@ -1,7 +1,19 @@
 package com.agentshelf.app.ui
 
+import android.animation.ValueAnimator
+import android.app.Activity
+import android.app.KeyguardManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,384 +24,291 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.agentshelf.app.model.ComponentType
-import com.agentshelf.app.model.MiniAppComponent
-import com.agentshelf.app.model.MiniAppDefinition
-import com.agentshelf.app.model.SavedMiniApp
+import com.agentshelf.app.data.AppearancePreference
+import com.agentshelf.app.ui.theme.AgentShelfTheme
 
+@Suppress("DEPRECATION")
 @Composable
 fun AgentShelfApp(viewModel: AgentShelfViewModel) {
     val state = viewModel.uiState
-    BackHandler(enabled = state.selectedAppId != null) { viewModel.closeApp() }
+    val systemDark = isSystemInDarkTheme()
+    val animationsEnabled = remember { ValueAnimator.areAnimatorsEnabled() }
+    val transitionMillis = if (animationsEnabled) 180 else 0
+    val darkTheme = when (state.appearance) {
+        AppearancePreference.SYSTEM -> systemDark
+        AppearancePreference.LIGHT -> false
+        AppearancePreference.DARK -> true
+    }
+    val context = LocalContext.current
+    val keyguardManager = remember(context) { context.getSystemService(KeyguardManager::class.java) }
+    val deviceCredentialsAvailable = keyguardManager?.isDeviceSecure == true
+    val credentialLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            viewModel.completeDeviceSignIn()
+        }
+    }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-            val wideLayout = maxWidth >= 840.dp
-            val selected = viewModel.selectedApp
-            if (wideLayout) {
-                Row(Modifier.fillMaxSize()) {
-                    ShelfPanel(
-                        state = state,
-                        onBriefChange = viewModel::updateBrief,
-                        onCreate = viewModel::createMiniApp,
-                        onToggleSettings = viewModel::toggleModelSettings,
-                        onModelChange = viewModel::updateModelName,
-                        onOpen = viewModel::selectApp,
-                        onDismissError = viewModel::dismissError,
-                        modifier = Modifier.width(390.dp).fillMaxHeight(),
+    AgentShelfTheme(darkTheme = darkTheme) {
+        BackHandler(
+            enabled = state.destination == HostDestination.READER ||
+                state.destination == HostDestination.CREATE ||
+                state.destination == HostDestination.SETTINGS,
+        ) {
+            viewModel.navigateBack()
+        }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+        ) {
+            AnimatedContent(
+                targetState = state.destination,
+                transitionSpec = {
+                    fadeIn(tween(transitionMillis)) togetherWith fadeOut(tween(if (animationsEnabled) 140 else 0))
+                },
+                label = "AgentShelf destination",
+            ) { destination ->
+                when (destination) {
+                    HostDestination.WELCOME -> WelcomeScreen(
+                        deviceCredentialsAvailable = deviceCredentialsAvailable,
+                        onDeviceCredentials = {
+                            keyguardManager
+                                ?.createConfirmDeviceCredentialIntent(
+                                    "Open AgentShelf",
+                                    "Confirm your screen lock to keep this session on this device.",
+                                )
+                                ?.let(credentialLauncher::launch)
+                        },
+                        onContinueAsGuest = viewModel::continueAsGuest,
                     )
-                    VerticalDivider(
-                        modifier = Modifier.fillMaxHeight(),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                    Box(Modifier.weight(1f).fillMaxHeight()) {
-                        if (selected == null) {
-                            EmptyDetail()
+
+                    HostDestination.SHELF -> HostFrame(
+                        destination = destination,
+                        onNavigate = viewModel::navigateTo,
+                    ) {
+                        ShelfScreen(
+                            state = state,
+                            onCreate = viewModel::openCreate,
+                            onOpen = viewModel::selectApp,
+                            onDismissError = viewModel::dismissError,
+                        )
+                    }
+
+                    HostDestination.CREATE -> HostFrame(
+                        destination = destination,
+                        onNavigate = viewModel::navigateTo,
+                    ) {
+                        CreateScreen(
+                            state = state,
+                            onBriefChange = viewModel::updateBrief,
+                            onCreate = viewModel::createMiniApp,
+                            onDismissError = viewModel::dismissError,
+                            onOpenSettings = viewModel::openSettings,
+                        )
+                    }
+
+                    HostDestination.SETTINGS -> HostFrame(
+                        destination = destination,
+                        onNavigate = viewModel::navigateTo,
+                    ) {
+                        SettingsScreen(
+                            state = state,
+                            onAppearanceChange = viewModel::setAppearance,
+                            onModelChange = viewModel::updateModelName,
+                            onSignOut = viewModel::signOut,
+                            onDismissError = viewModel::dismissError,
+                        )
+                    }
+
+                    HostDestination.READER -> {
+                        val app = viewModel.selectedApp
+                        if (app == null) {
+                            ShelfScreen(
+                                state = state,
+                                onCreate = viewModel::openCreate,
+                                onOpen = viewModel::selectApp,
+                                onDismissError = viewModel::dismissError,
+                            )
                         } else {
-                            MiniAppView(
-                                app = selected,
-                                showBack = false,
+                            MiniAppReader(
+                                app = app,
+                                error = state.error,
                                 onBack = viewModel::closeApp,
+                                onDismissError = viewModel::dismissError,
                                 readValue = viewModel::readValue,
                                 writeValue = viewModel::writeValue,
                             )
                         }
                     }
                 }
-            } else if (selected == null) {
-                ShelfPanel(
-                    state = state,
-                    onBriefChange = viewModel::updateBrief,
-                    onCreate = viewModel::createMiniApp,
-                    onToggleSettings = viewModel::toggleModelSettings,
-                    onModelChange = viewModel::updateModelName,
-                    onOpen = viewModel::selectApp,
-                    onDismissError = viewModel::dismissError,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                MiniAppView(
-                    app = selected,
-                    showBack = true,
-                    onBack = viewModel::closeApp,
-                    readValue = viewModel::readValue,
-                    writeValue = viewModel::writeValue,
-                )
             }
         }
     }
 }
 
+private fun AgentShelfViewModel.navigateTo(destination: HostDestination) {
+    when (destination) {
+        HostDestination.SHELF -> openShelf()
+        HostDestination.CREATE -> openCreate()
+        HostDestination.SETTINGS -> openSettings()
+        HostDestination.READER,
+        HostDestination.WELCOME,
+        -> Unit
+    }
+}
+
 @Composable
-private fun ShelfPanel(
-    state: ShelfUiState,
-    onBriefChange: (String) -> Unit,
-    onCreate: () -> Unit,
-    onToggleSettings: () -> Unit,
-    onModelChange: (String) -> Unit,
-    onOpen: (String) -> Unit,
-    onDismissError: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun HostFrame(
+    destination: HostDestination,
+    onNavigate: (HostDestination) -> Unit,
+    content: @Composable () -> Unit,
 ) {
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .imePadding()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .safeDrawingPadding(),
     ) {
-        Text("AgentShelf", style = MaterialTheme.typography.displaySmall)
-        Text(
-            "Describe an idea. AgentShelf turns it into a small app made from native screens and controls.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        OutlinedTextField(
-            value = state.brief,
-            onValueChange = onBriefChange,
-            label = { Text("What would you like to make?") },
-            placeholder = { Text("A football match tracker with scores and notes") },
-            minLines = 3,
-            maxLines = 6,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !state.isGenerating,
-        )
-
-        Button(
-            onClick = onCreate,
-            enabled = state.brief.isNotBlank() && !state.isGenerating,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (state.isGenerating) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(Modifier.width(10.dp))
-                Text("Designing your mini app…")
-            } else {
-                Text("Create mini app")
-            }
-        }
-
-        state.error?.let { error ->
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (state.brief.isNotBlank() && !state.isGenerating) {
-                            TextButton(onClick = onCreate) { Text("Retry") }
-                        }
-                        TextButton(onClick = onDismissError) { Text("Dismiss") }
-                    }
-                }
-            }
-        }
-
-        TextButton(onClick = onToggleSettings) {
-            Text(if (state.showModelSettings) "Hide model settings" else "Model settings")
-        }
-        if (state.showModelSettings) {
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = state.modelName,
-                        onValueChange = onModelChange,
-                        label = { Text("Local Ollama model") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        "The Android host reaches Ollama through 127.0.0.1:11434. Use adb reverse while developing.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        Text("On the shelf", style = MaterialTheme.typography.titleLarge)
-        if (state.apps.isEmpty()) {
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("No mini apps yet", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Your first creation will appear here and stay available offline.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        val wide = maxWidth >= 760.dp
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                DesktopNavigation(destination, onNavigate)
+                Box(Modifier.weight(1f).fillMaxHeight()) { content() }
             }
         } else {
-            state.apps.forEach { app ->
-                OutlinedCard(
-                    modifier = Modifier.fillMaxWidth().clickable { onOpen(app.id) },
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(app.definition.title, style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            "${app.definition.screens.size} ${if (app.definition.screens.size == 1) "screen" else "screens"} · saved on this device",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) { content() }
+                MobileNavigation(destination, onNavigate)
             }
         }
-        Spacer(Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun EmptyDetail() {
+private fun DesktopNavigation(
+    selected: HostDestination,
+    onNavigate: (HostDestination) -> Unit,
+) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(40.dp),
-        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .width(124.dp)
+            .fillMaxHeight()
+            .padding(horizontal = 18.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Choose a mini app", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Select something from the shelf, or create a new one from the left.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        ShelfMonogram(size = 46.dp)
+        Spacer(Modifier.height(38.dp))
+        NavigationItems(selected, onNavigate, vertical = true)
     }
 }
 
 @Composable
-private fun MiniAppView(
-    app: SavedMiniApp,
-    showBack: Boolean,
-    onBack: () -> Unit,
-    readValue: (String, Int, Int) -> String?,
-    writeValue: (String, Int, Int, String) -> Unit,
+private fun MobileNavigation(
+    selected: HostDestination,
+    onNavigate: (HostDestination) -> Unit,
 ) {
-    val definition = app.definition
-    var page by rememberSaveable(app.id) { mutableIntStateOf(0) }
-    val safePage = page.coerceIn(0, definition.screens.lastIndex)
-
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier.widthIn(max = 900.dp).fillMaxWidth().padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (showBack) {
-                    TextButton(onClick = onBack) { Text("Back to shelf") }
-                } else {
-                    Text("Open mini app", style = MaterialTheme.typography.labelLarge)
-                }
-                Spacer(Modifier.weight(1f))
-                Text("Saved on this device", style = MaterialTheme.typography.labelLarge)
+    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+        Column {
+            EditorialDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                NavigationItems(selected, onNavigate, vertical = false, modifier = Modifier.weight(1f))
             }
-            Text(definition.title, style = MaterialTheme.typography.headlineLarge)
-            if (definition.screens.size > 1) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(definition.screens) { index, screen ->
-                        FilterChip(
-                            selected = index == safePage,
-                            onClick = { page = index },
-                            label = { Text(screen.title) },
-                        )
-                    }
-                }
-            }
-            HorizontalDivider()
-            ScreenContent(
-                appId = app.id,
-                definition = definition,
-                page = safePage,
-                readValue = readValue,
-                writeValue = writeValue,
-            )
         }
     }
 }
 
 @Composable
-private fun ScreenContent(
-    appId: String,
-    definition: MiniAppDefinition,
-    page: Int,
-    readValue: (String, Int, Int) -> String?,
-    writeValue: (String, Int, Int, String) -> Unit,
+private fun NavigationItems(
+    selected: HostDestination,
+    onNavigate: (HostDestination) -> Unit,
+    vertical: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    val screen = definition.screens[page]
-    Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Text(screen.title, style = MaterialTheme.typography.headlineMedium)
-        screen.components.forEachIndexed { componentIndex, component ->
-            val key = "$appId.$page.$componentIndex"
-            val initial = readValue(appId, page, componentIndex).orEmpty()
-            Control(
-                component = component,
-                stateKey = key,
-                initialValue = initial,
-                onValueChange = { value -> writeValue(appId, page, componentIndex, value) },
-            )
+    val items = listOf(
+        HostDestination.SHELF to "Shelf",
+        HostDestination.CREATE to "Create",
+        HostDestination.SETTINGS to "Settings",
+    )
+    if (vertical) {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items.forEach { (destination, label) ->
+                NavigationItem(destination, label, destination == selected, onNavigate, vertical = true)
+            }
         }
-        Spacer(Modifier.height(24.dp))
-    }
-}
-
-@Composable
-private fun Control(
-    component: MiniAppComponent,
-    stateKey: String,
-    initialValue: String,
-    onValueChange: (String) -> Unit,
-) {
-    var value by remember(stateKey) { mutableStateOf(initialValue) }
-    fun update(next: String) {
-        value = next
-        onValueChange(next)
-    }
-
-    when (component.type) {
-        ComponentType.TEXT -> Text(component.label, style = MaterialTheme.typography.bodyLarge)
-        ComponentType.NOTE -> OutlinedTextField(
-            value = value,
-            onValueChange = { update(it.take(4_000)) },
-            label = { Text(component.label) },
-            minLines = 3,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        ComponentType.CHECK -> {
-            val checked = value == "true"
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = checked, onCheckedChange = { update(it.toString()) })
-                Text(
-                    component.label,
-                    modifier = Modifier.clickable { update((!checked).toString()) }.padding(vertical = 12.dp),
-                    style = MaterialTheme.typography.bodyLarge,
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            items.forEach { (destination, label) ->
+                NavigationItem(
+                    destination,
+                    label,
+                    destination == selected,
+                    onNavigate,
+                    vertical = false,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
-        ComponentType.COUNTER -> {
-            val count = value.toIntOrNull()?.coerceAtLeast(0) ?: 0
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(component.label, style = MaterialTheme.typography.titleLarge)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { update((count - 1).toString()) },
-                        enabled = count > 0,
-                        modifier = Modifier.semantics { contentDescription = "Decrease ${component.label}" },
-                    ) { Text("−") }
-                    Text(count.toString(), style = MaterialTheme.typography.headlineMedium)
-                    Button(
-                        onClick = { update((count + 1).toString()) },
-                        enabled = count < Int.MAX_VALUE,
-                        modifier = Modifier.semantics { contentDescription = "Increase ${component.label}" },
-                    ) { Text("+") }
-                }
-            }
+    }
+}
+
+@Composable
+private fun NavigationItem(
+    destination: HostDestination,
+    label: String,
+    selected: Boolean,
+    onNavigate: (HostDestination) -> Unit,
+    vertical: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val foreground = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    val accent = if (selected) MaterialTheme.colorScheme.secondary else Color.Transparent
+    if (vertical) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable { onNavigate(destination) }
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(3.dp).height(22.dp).background(accent))
+            Spacer(Modifier.width(12.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = foreground)
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .clickable { onNavigate(destination) }
+                .padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.width(22.dp).height(2.dp).background(accent))
+            Spacer(Modifier.height(7.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = foreground,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            )
         }
     }
 }

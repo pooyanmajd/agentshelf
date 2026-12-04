@@ -2,6 +2,8 @@
 
 AgentShelf turns a short brief into a small app made from native Android screens and controls. The local model returns a declarative definition, AgentShelf validates it, and Compose renders it inside the host. Saved mini apps and their values reopen offline.
 
+[Welcome](docs/design/welcome.jpg) · [Shelf](docs/design/shelf.jpg) · [Dark settings](docs/design/settings-dark.jpg) · [All redesign checks](docs/VERIFICATION.md)
+
 ## Developer entry point
 
 Start the local Ollama service if needed, select the emulator from `adb devices`, then run:
@@ -12,6 +14,8 @@ export ANDROID_SERIAL=emulator-5554
 ```
 
 The script connects the emulator to Ollama, builds AgentShelf, and opens the host.
+
+On first launch, choose device credentials on a secured lock screen or continue as a local guest. The session, appearance, and Ollama model are managed under **Settings**. Saved mini apps and their values continue to use the legacy `mini-apps-v1` preferences keys.
 
 For checks without installing:
 
