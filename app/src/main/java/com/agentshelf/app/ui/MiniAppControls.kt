@@ -8,10 +8,18 @@ import android.os.Build
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -44,6 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
@@ -59,6 +68,7 @@ import com.agentshelf.app.data.ReminderScheduler
 import com.agentshelf.app.model.ComponentType
 import com.agentshelf.app.model.MiniAppComponent
 import com.agentshelf.app.model.MiniAppItem
+import com.agentshelf.app.model.StudioImageSources
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,13 +82,14 @@ internal fun MiniAppControl(
     screenIndex: Int,
     componentIndex: Int,
     component: MiniAppComponent,
-    stateKey: String,
+    controlId: String,
     initialValue: String,
+    derivedProgress: Int? = null,
     newsRepository: NewsRepository,
     reminderScheduler: ReminderScheduler,
     onValueChange: (String) -> Unit,
 ) {
-    var value by remember(stateKey) { mutableStateOf(initialValue) }
+    var value by remember(appId, controlId) { mutableStateOf(initialValue) }
     fun update(next: String) {
         value = next
         onValueChange(next)
@@ -105,14 +116,20 @@ internal fun MiniAppControl(
 
         ComponentType.LIST -> ItemCard(component)
         ComponentType.ARTICLE -> ArticleCard(component)
-        ComponentType.FIXTURES -> ItemCard(component, emphasis = ItemEmphasis.FIXTURE)
-        ComponentType.SCORES -> ItemCard(component, emphasis = ItemEmphasis.SCORE)
-        ComponentType.STATS -> ItemCard(component, emphasis = ItemEmphasis.STAT)
+        ComponentType.FIXTURES -> FixtureCard(component)
+        ComponentType.SCORES -> ScoreCard(component)
+        ComponentType.STATS -> StatsCard(component)
         ComponentType.TABLE -> TableCard(component)
         ComponentType.TIMELINE -> TimelineCard(component)
 
         ComponentType.PROGRESS -> {
-            val progress = value.toIntOrNull()?.coerceIn(0, 100) ?: 0
+            val savedProgress = value.toIntOrNull()?.coerceIn(0, 100)
+            val progress = (savedProgress ?: derivedProgress ?: 0).coerceIn(0, 100)
+            val animatedProgress by animateFloatAsState(
+                targetValue = progress / 100f,
+                animationSpec = tween(180),
+                label = "Manual progress",
+            )
             ControlSurface {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -123,9 +140,16 @@ internal fun MiniAppControl(
                     Text("$progress%", style = MaterialTheme.typography.labelLarge)
                 }
                 LinearProgressIndicator(
-                    progress = { progress / 100f },
+                    progress = { animatedProgress },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (savedProgress == null && derivedProgress != null) {
+                    Text(
+                        "Derived from completed checks",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Slider(
                     value = progress.toFloat(),
                     onValueChange = { update(it.roundToInt().toString()) },
@@ -219,6 +243,13 @@ internal fun MiniAppControl(
             }
         }
 
+        ComponentType.IMAGE -> StudioArtworkTools(
+            appId = appId,
+            controlId = controlId,
+            sourceId = component.sourceId ?: StudioImageSources.MOUNTAINS,
+            description = component.label,
+        )
+
         ComponentType.NOTE -> ControlSurface {
             Text(component.label, style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
@@ -272,6 +303,113 @@ private fun ItemCard(
         component.items.forEachIndexed { index, item ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ItemRow(item = item, emphasis = emphasis)
+        }
+    }
+}
+
+@Composable
+private fun FixtureCard(component: MiniAppComponent) {
+    ControlSurface {
+        Text(component.label, style = MaterialTheme.typography.titleMedium)
+        component.items.forEach { item ->
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(
+                            item.title,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        item.value?.let { value ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = MaterialTheme.shapes.small,
+                            ) {
+                                Text(
+                                    value,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    }
+                    item.detail?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    item.status?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScoreCard(component: MiniAppComponent) {
+    ControlSurface {
+        Text(component.label, style = MaterialTheme.typography.titleMedium)
+        component.items.forEachIndexed { index, item ->
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                    item.detail?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Text(
+                    item.value ?: "–",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            item.status?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatsCard(component: MiniAppComponent) {
+    ControlSurface {
+        Text(component.label, style = MaterialTheme.typography.titleMedium)
+        component.items.forEach { item ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(item.title, style = MaterialTheme.typography.bodyMedium)
+                    item.detail?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Text(
+                    item.value ?: item.status.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
         }
     }
 }
@@ -351,31 +489,38 @@ private fun ArticleCard(component: MiniAppComponent) {
 
 @Composable
 private fun TableCard(component: MiniAppComponent) {
+    val widths = remember(component) {
+        component.columns.mapIndexed { index, heading ->
+            val longest = maxOf(heading.length, component.rows.maxOfOrNull { it[index].length } ?: 0)
+            (longest * 8 + 22).coerceIn(48, 196)
+        }
+    }
     ControlSurface {
-        Text(component.label, style = MaterialTheme.typography.titleMedium)
-        Column(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            Row {
-                component.columns.forEach { column ->
-                    Text(
-                        text = column,
-                        modifier = Modifier.width(148.dp).padding(8.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            component.rows.forEach { row ->
-                Row {
-                    row.forEach { cell ->
-                        Text(
-                            text = cell,
-                            modifier = Modifier.width(148.dp).padding(8.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(component.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text("Snapshot", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+        }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val total = widths.sum()
+            val scale = (maxWidth.value / total).coerceAtLeast(1f)
+            Column(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                Row(modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant).padding(vertical = 8.dp)) {
+                    component.columns.forEachIndexed { index, column ->
+                        Text(column, Modifier.width((widths[index] * scale).dp).padding(horizontal = 8.dp),
+                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                component.rows.forEachIndexed { rowIndex, row ->
+                    val color = if (rowIndex % 2 == 0) MaterialTheme.colorScheme.surface
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                    Row(modifier = Modifier.background(color).padding(vertical = 9.dp)) {
+                        row.forEachIndexed { index, value ->
+                            Text(value, Modifier.width((widths[index] * scale).dp).padding(horizontal = 8.dp),
+                                style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
             }
         }
     }
@@ -505,40 +650,82 @@ private fun NewsCard(component: MiniAppComponent, repository: NewsRepository) {
 @Composable
 private fun SavedNewsFeed(feed: NewsFeed, uriHandler: androidx.compose.ui.platform.UriHandler) {
     val context = LocalContext.current
+    var expanded by remember(feed.fetchedAt, feed.items.size) { mutableStateOf(false) }
+    val previewCount = 3
+    val visible = feed.items.take(previewCount)
     Text(
         "Saved ${formatTimestamp(context, feed.fetchedAt)} · ${feed.items.size} items",
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    feed.items.forEachIndexed { index, item ->
+    if (feed.items.isEmpty()) {
+        Text(
+            "No saved stories are available yet.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    visible.forEachIndexed { index, item ->
         if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        NewsStory(item, uriHandler)
+    }
+    AnimatedVisibility(
+        visible = expanded && feed.items.size > previewCount,
+        enter = fadeIn(tween(160)) + expandVertically(tween(180)),
+        exit = fadeOut(tween(120)) + shrinkVertically(tween(140)),
+    ) {
+        Column {
+            feed.items.drop(previewCount).forEachIndexed { index, item ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                NewsStory(item, uriHandler)
+            }
+        }
+    }
+    if (feed.items.size > previewCount) {
+        TextButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.semantics {
+                contentDescription = if (expanded) {
+                    "Show fewer news stories"
+                } else {
+                    "Show all ${feed.items.size} news stories"
+                }
+            },
+        ) {
+            Text(if (expanded) "Show fewer stories" else "Show all ${feed.items.size} stories")
+        }
+    }
+}
+
+@Composable
+private fun NewsStory(item: com.agentshelf.app.data.NewsItem, uriHandler: androidx.compose.ui.platform.UriHandler) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+        Text(
+            item.title,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        item.summary?.let {
             Text(
-                item.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 3,
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (it.length > 220) 3 else Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis,
             )
-            item.summary?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            item.published?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall)
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                item.published?.let {
-                    Text(it, style = MaterialTheme.typography.labelSmall)
-                }
-                TextButton(onClick = { runCatching { uriHandler.openUri(item.link) } }) {
-                    Text("Open story")
-                }
+            TextButton(onClick = { runCatching { uriHandler.openUri(item.link) } }) {
+                Text("Open story")
             }
         }
     }
