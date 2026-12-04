@@ -4,19 +4,14 @@ AgentShelf turns a short brief into a small app made from native Android screens
 
 ## Developer entry point
 
-The Android app is the product. Use an emulator and the existing local Ollama service while developing:
-
-```bash
-ollama serve
-adb reverse tcp:11434 tcp:11434
-./scripts/dev.sh
-```
-
-`./scripts/dev.sh` builds the debug APK, installs it on the selected emulator, and launches `com.agentshelf.app/.MainActivity`. Select an emulator first when more than one is available:
+Start the local Ollama service if needed, select the emulator from `adb devices`, then run:
 
 ```bash
 export ANDROID_SERIAL=emulator-5554
+./scripts/dev.sh
 ```
+
+The script connects the emulator to Ollama, builds AgentShelf, and opens the host.
 
 For checks without installing:
 

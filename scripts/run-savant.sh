@@ -2,8 +2,8 @@
 set -euo pipefail
 umask 077
 case "${1:-}" in
-  ''|--probe|--check|--build|--review) ;;
-  *) echo "Usage: $0 [--check|--probe|--build|--review]" >&2; exit 2 ;;
+  ''|--probe|--check|--build|--review|--design) ;;
+  *) echo "Usage: $0 [--check|--probe|--build|--review|--design]" >&2; exit 2 ;;
 esac
 if (( $# > 1 )); then
   echo "Expected at most one mode." >&2
@@ -54,7 +54,10 @@ if [[ "${1:-}" == '--probe' ]]; then
 elif [[ "${1:-}" == '--review' ]]; then
   args=(exec --json --sandbox workspace-write)
   prompt="Review the complete AgentShelf working tree including all new files. Read the product contract. Find and fix concrete correctness, security and usability issues in the implementation, development scripts and CI. Add regression coverage for important fixes and remove obsolete task artifacts. Keep changes focused. Run available verification. Do not commit, push or deploy. Report fixes and outstanding issues."
-elif [[ "${1:-}" == '--build' ]]; then
+elif [[ "${1:-}" == '--build' || "${1:-}" == '--design' ]]; then
+  if [[ "$1" == '--design' ]]; then
+    prompt="Implement the full UI redesign in docs/DESIGN.md. Read AGENTS.md and inspect the current screens, implement the design in this checkout, run the available tests, and report progress to the live log. Leave commit and push to the supervisor."
+  fi
   args=(exec --json --sandbox workspace-write -c 'model_reasoning_effort="high"')
   mkdir -p .runs
   logfile="$(mktemp ".runs/build-$(date +%Y%m%d-%H%M%S)-XXXXXX")"
@@ -74,7 +77,7 @@ run_codex() {
   -c 'shell_environment_policy.exclude=["SUBQ_API_KEY","OPENAI_API_KEY","ANTHROPIC_API_KEY","GITHUB_TOKEN","GH_TOKEN"]' \
   "$prompt"
 }
-if [[ "${1:-}" == '--build' ]]; then
+if [[ "${1:-}" == '--build' || "${1:-}" == '--design' ]]; then
   run_codex | python3 -u scripts/savant-log.py | tee -a "$logfile"
 else
   run_codex
