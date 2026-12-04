@@ -11,6 +11,8 @@ import com.agentshelf.app.data.AppShellStore
 import com.agentshelf.app.data.MiniAppGenerationException
 import com.agentshelf.app.data.MiniAppGenerator
 import com.agentshelf.app.data.MiniAppStore
+import com.agentshelf.app.data.NewsRepository
+import com.agentshelf.app.data.ReminderScheduler
 import com.agentshelf.app.data.SessionKind
 import com.agentshelf.app.model.SavedMiniApp
 import kotlinx.coroutines.CancellationException
@@ -55,8 +57,11 @@ class AgentShelfViewModel(
     private val store: MiniAppStore,
     private val shellStore: AppShellStore,
     private val generator: MiniAppGenerator,
+    val newsRepository: NewsRepository,
+    val reminderScheduler: ReminderScheduler,
 ) : ViewModel() {
     private var generation: Job? = null
+    private var pendingNotificationAppId: String? = null
 
     var uiState by mutableStateOf(
         run {
@@ -96,13 +101,32 @@ class AgentShelfViewModel(
     }
 
     fun continueAsGuest() {
-        shellStore.saveSession(SessionKind.GUEST)
-        uiState = uiState.copy(session = SessionKind.GUEST, destination = HostDestination.SHELF, error = null)
+        completeSignIn(SessionKind.GUEST)
     }
 
     fun completeDeviceSignIn() {
-        shellStore.saveSession(SessionKind.DEVICE)
-        uiState = uiState.copy(session = SessionKind.DEVICE, destination = HostDestination.SHELF, error = null)
+        completeSignIn(SessionKind.DEVICE)
+    }
+
+    private fun completeSignIn(session: SessionKind) {
+        val pendingAppId = pendingNotificationAppId?.takeIf { id -> uiState.apps.any { it.id == id } }
+        pendingNotificationAppId = null
+        shellStore.saveSession(session)
+        uiState = uiState.copy(
+            session = session,
+            destination = if (pendingAppId == null) HostDestination.SHELF else HostDestination.READER,
+            selectedAppId = pendingAppId,
+            error = null,
+        )
+    }
+
+    fun openFromNotification(appId: String) {
+        if (uiState.apps.none { it.id == appId }) return
+        if (uiState.session == SessionKind.NONE) {
+            pendingNotificationAppId = appId
+        } else {
+            uiState = uiState.copy(selectedAppId = appId, destination = HostDestination.READER, error = null)
+        }
     }
 
     fun signOut() {
@@ -116,6 +140,7 @@ class AgentShelfViewModel(
             brief = "",
             error = null,
         )
+        pendingNotificationAppId = null
     }
 
     fun openShelf() {
@@ -221,12 +246,20 @@ class AgentShelfViewModel(
             store: MiniAppStore,
             shellStore: AppShellStore,
             generator: MiniAppGenerator,
+            newsRepository: NewsRepository,
+            reminderScheduler: ReminderScheduler,
         ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     require(modelClass.isAssignableFrom(AgentShelfViewModel::class.java))
-                    return AgentShelfViewModel(store, shellStore, generator) as T
+                    return AgentShelfViewModel(
+                        store,
+                        shellStore,
+                        generator,
+                        newsRepository,
+                        reminderScheduler,
+                    ) as T
                 }
             }
         }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reminder_channel_name">Mini-app reminders</string>
+    <string name="reminder_channel_description">Local reminders scheduled from saved mini apps</string>
+    <string name="reminder_notification_title">AgentShelf reminder</string>
+</resources>

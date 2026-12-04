@@ -13,10 +13,38 @@ data class MiniAppScreen(
 data class MiniAppComponent(
     val type: ComponentType,
     val label: String,
+    val body: String? = null,
+    val source: String? = null,
+    val date: String? = null,
+    val items: List<MiniAppItem> = emptyList(),
+    val columns: List<String> = emptyList(),
+    val rows: List<List<String>> = emptyList(),
+    val options: List<String> = emptyList(),
+    val sourceId: String? = null,
+    val minutes: Int? = null,
+)
+
+data class MiniAppItem(
+    val title: String,
+    val detail: String? = null,
+    val value: String? = null,
+    val status: String? = null,
 )
 
 enum class ComponentType(val wireName: String) {
+    HEADING("heading"),
     TEXT("text"),
+    LIST("list"),
+    ARTICLE("article"),
+    FIXTURES("fixtures"),
+    SCORES("scores"),
+    STATS("stats"),
+    TABLE("table"),
+    TIMELINE("timeline"),
+    PROGRESS("progress"),
+    SINGLE_CHOICE("single-choice"),
+    NEWS("news"),
+    REMINDER("reminder"),
     COUNTER("counter"),
     CHECK("check"),
     NOTE("note"),

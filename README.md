@@ -23,14 +23,16 @@ For checks without installing:
 ./gradlew :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
 ```
 
-The model name is configurable under **Model settings**. The initial value is `qwen3.6:35b`, matching the preceding prototype. The app talks only to `http://127.0.0.1:11434/api/chat` through the development reverse tunnel, and no model credentials live in the Android client.
+The model name is configurable under **Model settings**. The initial value is `qwen3.6:35b`, matching the preceding prototype. For model generation, the app talks to `http://127.0.0.1:11434/api/chat` through the development reverse tunnel, and no model credentials live in the Android client.
 
 ## Product behavior
 
 - Describe an idea and follow generation progress until the mini app opens.
 - Retry a failure without losing the brief.
 - Navigate one or more generated screens.
-- Use native text, score counters, checklists, and editable notes.
+- Use native headings, lists, articles, fixtures, scores, stats, tables, timelines, progress, single-choice input, counters, checklists, and editable notes.
+- Load sports or general headlines on demand from the two host-owned news source IDs, with saved headlines available offline.
+- Schedule or cancel a local reminder from a mini app after granting Android notification permission.
 - Keep values isolated per mini app and reopen them after the host process is killed.
 - Open saved apps without a model connection.
 - Read definitions and values saved by the preceding prototype under the `mini-apps-v1` preferences name.
@@ -40,7 +42,7 @@ Definitions are limited to 64 KB, 6 screens, 12 components per screen, and 72 co
 ## Source layout
 
 - `model/` contains the declarative mini-app types.
-- `data/` owns strict validation, Ollama transport, and SharedPreferences storage.
+- `data/` owns strict validation, Ollama transport, curated news fetching and caching, local reminder scheduling, and SharedPreferences storage.
 - `ui/AgentShelfViewModel.kt` owns generation and shelf state.
 - `ui/AgentShelfApp.kt` renders the responsive shelf and mini-app host.
 - `ui/theme/` contains the Compose theme.

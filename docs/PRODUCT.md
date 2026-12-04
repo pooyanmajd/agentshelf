@@ -5,7 +5,7 @@ AgentShelf turns a subject or idea into a useful mini app inside one Android hos
 ## User journeys
 
 - Create from a free-form brief, see progress, and retry an actionable failure with the brief preserved. The model must actually generate the definition. A second, unrelated brief should produce a different useful composition.
-- Use native text, score counters, checklists and editable notes across named screens. Support the football example and unrelated subjects using the same renderer. Keep model output declarative and restrict it to known components and actions.
+- Compose named screens from the [component catalog](COMPONENTS.md), including news feeds, editable controls and opt-in local reminders. Support the football example and unrelated subjects using the same renderer. Keep model output declarative and restrict it to known components and actions.
 - Reopen a saved mini app offline after killing the host process. Its values and other mini apps’ values stay independent. Read previously saved v1 definitions and values from the preceding prototype.
 - Keep interaction simple, accessible and usable on a small phone and a wider display. Use readable labels, sensible defaults, and loading, empty and error states.
 
