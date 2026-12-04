@@ -117,8 +117,9 @@ class NewsRepository(
     private val json = Json { ignoreUnknownKeys = true }
 
     fun cached(sourceId: String): NewsFeed? {
+        val source = NewsSources.byId(sourceId) ?: return null
         val raw = cache.getString(cacheKey(sourceId)) ?: return null
-        return decodeFeed(raw)
+        return decodeFeed(raw, source)
     }
 
     fun refresh(sourceId: String): NewsFeed {
@@ -157,16 +158,15 @@ class NewsRepository(
         })
     }.toString()
 
-    private fun decodeFeed(raw: String): NewsFeed? {
+    private fun decodeFeed(raw: String, source: CuratedNewsSource): NewsFeed? {
         if (raw.length > MAX_CACHED_FEED_CHARS) return null
         val document = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
-        val sourceId = document.string("sourceId") ?: return null
-        val sourceName = document.string("sourceName") ?: return null
+        if (document.string("sourceId") != source.id) return null
         val fetchedAt = document.long("fetchedAt") ?: return null
         val items = (document["items"] as? JsonArray)?.mapNotNull { element ->
             val item = element as? JsonObject ?: return@mapNotNull null
             val title = item.string("title") ?: return@mapNotNull null
-            val link = item.string("link") ?: return@mapNotNull null
+            val link = item.string("link")?.takeIf(::isHttpsStory) ?: return@mapNotNull null
             NewsItem(
                 title = title,
                 link = link,
@@ -174,7 +174,8 @@ class NewsRepository(
                 published = item.string("published"),
             )
         }.orEmpty()
-        return NewsFeed(sourceId, sourceName, items, fetchedAt)
+        if (items.isEmpty()) return null
+        return NewsFeed(source.id, source.name, items, fetchedAt)
     }
 
     private fun JsonObject.string(name: String): String? =
@@ -210,7 +211,7 @@ object RssFeedParser {
                 val title = cleanText(extractTag(block, "title"), MAX_TITLE_CHARS)
                     ?: return@mapNotNull null
                 val link = cleanText(extractTag(block, "link"), MAX_LINK_CHARS)
-                    ?.takeIf { it.startsWith("https://") }
+                    ?.takeIf(::isHttpsStory)
                     ?: return@mapNotNull null
                 NewsItem(
                     title = title,
@@ -261,3 +262,8 @@ object RssFeedParser {
         return String(Character.toChars(codePoint))
     }
 }
+
+private fun isHttpsStory(link: String): Boolean = runCatching {
+    val uri = URI(link)
+    uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank() && uri.rawUserInfo == null
+}.getOrDefault(false)

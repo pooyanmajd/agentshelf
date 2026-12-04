@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
         val store = MiniAppStore(keyValueStore)
         val shellStore = AppShellStore(keyValueStore)
         val newsRepository = NewsRepository(keyValueStore)
-        val reminderScheduler = ReminderScheduler(this, keyValueStore)
+        val reminderScheduler = ReminderScheduler(applicationContext, keyValueStore)
         val schema = assets.open("catalog.json").bufferedReader().use { it.readText() }
         val generator = OllamaMiniAppGenerator(schema)
         setContent {

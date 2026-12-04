@@ -79,6 +79,19 @@ class NewsRepositoryTest {
     }
 
     @Test
+    fun rejectsMismatchedSourceAndUnsafeLinksWhenReopeningCache() {
+        val cache = MemoryStore()
+        val repository = NewsRepository(cache, FakeClient(rss))
+        repository.refresh("bbc-news")
+        val key = "news.cache.bbc-news"
+        val valid = requireNotNull(cache.getString(key))
+        cache.putString(key, valid.replace("bbc-news", "bbc-sport"))
+        assertNull(repository.cached("bbc-news"))
+        cache.putString(key, valid.replace("https://example.com/story", "file:///story"))
+        assertNull(repository.cached("bbc-news"))
+    }
+
+    @Test
     fun rejectsOversizedRssDocument() {
         assertThrows(NewsException::class.java) {
             RssFeedParser.parse("x".repeat(256_001))
