@@ -46,7 +46,7 @@ if [[ -z "${SUBQ_API_KEY:-}" ]]; then
   [[ -n "$SUBQ_API_KEY" ]] || exit 1
   export SUBQ_API_KEY
 fi
-prompt="Implement AgentShelf end to end. Start by reading AGENTS.md and docs/PRODUCT.md with the shell tool. Make actual changes and verify the acceptance gates. Do not push or deploy."
+prompt="Implement AgentShelf end to end. Start by reading AGENTS.md and README.md with the shell tool. Make actual changes and verify the acceptance gates. Do not push or deploy."
 args=(--sandbox workspace-write)
 if [[ "${1:-}" == '--probe' ]]; then
   args=(exec --json --sandbox read-only)

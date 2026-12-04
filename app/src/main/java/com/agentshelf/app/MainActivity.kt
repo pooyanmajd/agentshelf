@@ -1,206 +1,134 @@
 package com.agentshelf.app
 
+import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import com.agentshelf.app.data.HttpAgentShelfRepository
-import com.agentshelf.app.data.LocalCache
-import com.agentshelf.app.install.ApkInstaller
-import com.agentshelf.app.ui.screens.CreateScreen
-import com.agentshelf.app.ui.screens.DiscoverScreen
-import com.agentshelf.app.ui.screens.LibraryScreen
-import com.agentshelf.app.ui.screens.ReviewScreen
 import com.agentshelf.app.ui.theme.AgentShelfTheme
-import com.agentshelf.app.viewmodel.CreateViewModel
-import com.agentshelf.app.viewmodel.DiscoverViewModel
-import com.agentshelf.app.viewmodel.LibraryViewModel
-import com.agentshelf.app.viewmodel.ReviewViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent {
-            AgentShelfTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    AgentShelfApp()
-                }
-            }
-        }
+        val prefs = getSharedPreferences("mini-apps-v1", MODE_PRIVATE)
+        val schema = assets.open("catalog.json").bufferedReader().use { it.readText() }
+        setContent { AgentShelfTheme { Shelf(prefs, schema) } }
     }
-}
-
-private enum class Destination(val label: String, val symbol: String) {
-    DISCOVER("Discover", "◈"),
-    CREATE("Create", "＋"),
-    LIBRARY("Library", "▤"),
-    REVIEW("Review", "✓"),
 }
 
 @Composable
-private fun AgentShelfApp() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val repository = remember { HttpAgentShelfRepository(LocalCache(context.applicationContext)) }
-    val installer = remember { ApkInstaller(context.applicationContext) }
-    val discoverFactory = remember { viewModelFactory { initializer { DiscoverViewModel(repository) } } }
-    val createFactory = remember { viewModelFactory { initializer { CreateViewModel(repository) } } }
-    val libraryFactory = remember {
-        viewModelFactory { initializer { LibraryViewModel(repository, installer, context.applicationContext) } }
-    }
-    val reviewFactory = remember { viewModelFactory { initializer { ReviewViewModel(repository) } } }
-    val discoverVm: DiscoverViewModel = viewModel(factory = discoverFactory)
-    val createVm: CreateViewModel = viewModel(factory = createFactory)
-    val libraryVm: LibraryViewModel = viewModel(factory = libraryFactory)
-    val reviewVm: ReviewViewModel = viewModel(factory = reviewFactory)
-    val discoverState by discoverVm.uiState.collectAsStateWithLifecycle()
-    val createState by createVm.uiState.collectAsStateWithLifecycle()
-    val libraryState by libraryVm.uiState.collectAsStateWithLifecycle()
-    val reviewState by reviewVm.uiState.collectAsStateWithLifecycle()
-    var destination by rememberSaveable { mutableStateOf(Destination.DISCOVER) }
-
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 720.dp
-        if (wide) {
-            Row(Modifier.fillMaxSize()) {
-                NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                    Destination.entries.forEach { item ->
-                        NavigationRailItem(
-                            selected = destination == item,
-                            onClick = { destination = item },
-                            icon = { Text(item.symbol) },
-                            label = { Text(item.label) },
-                        )
-                    }
-                }
-                DestinationContent(
-                    destination = destination,
-                    modifier = Modifier
-                        .weight(1f)
-                        .windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(
-                                WindowInsetsSides.Top + WindowInsetsSides.End + WindowInsetsSides.Bottom,
-                            ),
-                        ),
-                    discoverState = discoverState,
-                    createState = createState,
-                    libraryState = libraryState,
-                    reviewState = reviewState,
-                    discoverVm = discoverVm,
-                    createVm = createVm,
-                    libraryVm = libraryVm,
-                    reviewVm = reviewVm,
-                )
-            }
+private fun Shelf(prefs: SharedPreferences, schema: String) {
+    val docs = remember { mutableStateMapOf<String, String>().apply {
+        prefs.all.forEach { (key, value) -> if (key.startsWith("app.") && value is String) put(key, value) }
+    } }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var idea by rememberSaveable { mutableStateOf("") }
+    var model by rememberSaveable { mutableStateOf(prefs.getString("model", "qwen3.6:35b").orEmpty()) }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Surface(Modifier.fillMaxSize()) {
+        val id = selected
+        if (id != null && docs.contains(id)) {
+            BackHandler { selected = null }
+            key(id) { MiniAppView(id, remember(id) { parseMiniApp(docs.getValue(id)) }, prefs) { selected = null } }
         } else {
-            Scaffold(
-                contentWindowInsets = WindowInsets.safeDrawing,
-                bottomBar = {
-                    NavigationBar {
-                        Destination.entries.forEach { item ->
-                            NavigationBarItem(
-                                selected = destination == item,
-                                onClick = { destination = item },
-                                icon = { Text(item.symbol) },
-                                label = { Text(item.label) },
-                            )
-                        }
+            Column(Modifier.safeDrawingPadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("AgentShelf", style = MaterialTheme.typography.headlineLarge)
+                OutlinedTextField(idea, { idea = it.take(1000) }, label = { Text("What would you like to make?") },
+                    placeholder = { Text("A football match tracker") }, modifier = Modifier.fillMaxWidth())
+                Button(enabled = idea.isNotBlank() && model.isNotBlank() && !busy, onClick = {
+                    val brief = idea.trim()
+                    val chosenModel = model.trim()
+                    busy = true
+                    error = null
+                    scope.launch {
+                        try {
+                            val document = withContext(Dispatchers.IO) { generate(brief, schema, chosenModel) }
+                            val newId = "app." + UUID.randomUUID()
+                            prefs.edit().putString(newId, document).apply()
+                            docs[newId] = document
+                            idea = ""
+                            selected = newId
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (ex: Exception) {
+                            error = "Couldn’t create this mini app. Check the local Ollama connection and model, then retry. " + ex.localizedMessage.orEmpty().take(160)
+                        } finally { busy = false }
                     }
-                },
-            ) { padding ->
-                DestinationContent(
-                    destination = destination,
-                    modifier = Modifier.padding(padding),
-                    discoverState = discoverState,
-                    createState = createState,
-                    libraryState = libraryState,
-                    reviewState = reviewState,
-                    discoverVm = discoverVm,
-                    createVm = createVm,
-                    libraryVm = libraryVm,
-                    reviewVm = reviewVm,
-                )
+                }) { Text(if (busy) "Creating…" else "Create mini app") }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { settings = !settings }) { Text("Model settings") }
+                if (settings) OutlinedTextField(model, { model = it; prefs.edit().putString("model", it).apply() },
+                    label = { Text("Local Ollama model") }, singleLine = true)
+                Text("My mini apps", style = MaterialTheme.typography.titleLarge)
+                if (docs.isEmpty()) Text("Your creations will appear here.")
+                docs.keys.sortedBy { parseMiniApp(docs.getValue(it)).title }.forEach { key ->
+                    OutlinedButton(onClick = { selected = key }, modifier = Modifier.fillMaxWidth()) {
+                        Text(remember(key) { parseMiniApp(docs.getValue(key)).title })
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DestinationContent(
-    destination: Destination,
-    modifier: Modifier,
-    discoverState: com.agentshelf.app.viewmodel.DiscoverUiState,
-    createState: com.agentshelf.app.viewmodel.CreateUiState,
-    libraryState: com.agentshelf.app.viewmodel.LibraryUiState,
-    reviewState: com.agentshelf.app.viewmodel.ReviewUiState,
-    discoverVm: DiscoverViewModel,
-    createVm: CreateViewModel,
-    libraryVm: LibraryViewModel,
-    reviewVm: ReviewViewModel,
-) {
-    Box(modifier.fillMaxSize()) {
-        when (destination) {
-            Destination.DISCOVER -> DiscoverScreen(
-                state = discoverState,
-                onQueryChange = discoverVm::updateQuery,
-                onCategory = discoverVm::selectCategory,
-                onRefresh = discoverVm::refresh,
-            )
-            Destination.CREATE -> CreateScreen(
-                state = createState,
-                onBrief = createVm::updateBrief,
-                onCategory = createVm::updateCategory,
-                onCreate = createVm::create,
-                onCancel = createVm::cancel,
-                onRefresh = createVm::refresh,
-                onDismissMessage = createVm::clearMessage,
-            )
-            Destination.LIBRARY -> LibraryScreen(
-                state = libraryState,
-                onInstall = libraryVm::install,
-                onLaunch = libraryVm::launch,
-                onManage = libraryVm::manage,
-                onRefresh = libraryVm::refresh,
-                onDismissMessage = libraryVm::clearMessage,
-            )
-            Destination.REVIEW -> ReviewScreen(
-                state = reviewState,
-                onFeedback = reviewVm::updateFeedback,
-                onDecision = reviewVm::review,
-                onRefresh = reviewVm::refresh,
-                onDismissMessage = reviewVm::clearMessage,
-            )
+private fun MiniAppView(id: String, app: MiniApp, prefs: SharedPreferences, close: () -> Unit) {
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.safeDrawingPadding().fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TextButton(onClick = close) { Text("Back to shelf") }
+        Text(app.title, style = MaterialTheme.typography.headlineLarge)
+        if (app.screens.size > 1) {
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(app.screens.size) { i -> FilterChip(i == page, { page = i }, { Text(app.screens[i].title) }) }
+            }
+        }
+        key(page) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(app.screens[page].title, style = MaterialTheme.typography.titleLarge)
+                app.screens[page].components.forEachIndexed { index, component ->
+                    Control(component, "state.$id.$page.$index", prefs)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Control(component: Component, key: String, prefs: SharedPreferences) {
+    var value by remember(key) { mutableStateOf(prefs.getString(key, "").orEmpty()) }
+    fun save(next: String) { value = next; prefs.edit().putString(key, next).apply() }
+    when (component.type) {
+        "text" -> Text(component.label)
+        "note" -> OutlinedTextField(value, { save(it.take(4000)) }, label = { Text(component.label) }, modifier = Modifier.fillMaxWidth())
+        "check" -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Checkbox(value == "true", { save(it.toString()) })
+            Text(component.label)
+        }
+        "counter" -> {
+            Text(component.label)
+            val count = value.toIntOrNull() ?: 0
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton({ save((count - 1).toString()) }, enabled = count > 0) { Text("−") }
+                Text(count.toString())
+                Button({ save((count + 1).toString()) }, enabled = count < Int.MAX_VALUE) { Text("+") }
+            }
         }
     }
 }

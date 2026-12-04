@@ -13,8 +13,6 @@ local.properties
 **/node_modules/
 
 /skills/
-backend/data/
-fixture/build/
 app/build/
 .gradle-user/
 __pycache__/

@@ -1,58 +1,15 @@
 # AgentShelf
 
-A native Android store for apps built on demand by the agents you already use.
-This repository is a working local implementation, not a shipped public store.
-No real accounts, keys, user submissions, or publisher repositories are included.
+Describe an idea and open the resulting mini app inside AgentShelf. A local model chooses screens and native controls from a fixed catalog. The shelf saves each definition and its user-entered values on the device. Saved apps work offline.
 
-## What is implemented
+## Run locally
 
-- Compose storefront with Discover, Create, Library and Review flows, offline
-  cache, adaptive navigation, dark mode, previews and install result handling.
-- Python `/v1` API with owner isolation, scoped/revocable publisher tokens,
-  idempotent claims and submissions, private artifacts, signer pinning,
-  monotonic versions, immutable releases and audit events.
-- A signed Java fixture app with v1/v2 builds that preserves SharedPreferences
-  across updates.
-- Scripted HTTP and direct-store acceptance scenarios, backend tests, Android
-  unit tests and least-privilege CI.
+Start Ollama on the development machine and use an already installed model listed by `ollama list`. Select an Android emulator with `ANDROID_SERIAL` and run `./scripts/dev.sh`. This starts the Android host and forwards its local generation requests to Ollama. Under **Model settings**, enter the installed model name. The default is `qwen3.6:35b`.
 
-## Quick start
+Try “A football match tracker with scores for both teams, a match-day checklist and match notes.” Choose **Create mini app**, change a score, return to the shelf and reopen it.
 
-```sh
-./scripts/dev.sh
-```
+## Rendering contract
 
-That starts the local API and installs/launches the Android app when an
-authorized device or emulator is connected. With no device it keeps the backend
-running and prints the install command.
+The model returns a title and an ordered list of screens. Each screen has a title and a list of text, counter, check or note components. The host validates the response before saving it, draws native Compose controls and owns all interactions and storage. The schema lives in [catalog.json](app/src/main/assets/catalog.json). This is an app-specific declarative UI format.
 
-Build signed fixture APKs and exercise the artifact/review rules without a
-network listener:
-
-```sh
-./scripts/build-fixtures.sh
-PYTHONPATH=backend python3 scripts/backend_store_scenario.py
-```
-
-Full HTTP scenario:
-
-```sh
-./scripts/verify-backend.sh
-```
-
-## Tests
-
-```sh
-PYTHONPATH=backend python3 -m unittest discover -s backend/tests -v
-./gradlew :app:assembleDebug :fixture:assembleRelease :app:lintDebug :app:testDebugUnitTest
-```
-
-## Documentation
-
-- [Product and delivery brief](docs/PRODUCT.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Publisher API](docs/PUBLISHER_API.md)
-- [UX review](docs/UX_REVIEW.md)
-- [Hosted rollout path](docs/HOSTED_ROLLOUT.md)
-- [Verification and known blockers](docs/VERIFICATION.md)
-- [Developer setup](docs/SETUP.md)
+[Product brief](docs/PRODUCT.md) · [Generated football scoreboard](docs/football-scoreboard.png)

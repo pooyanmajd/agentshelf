@@ -16,18 +16,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    buildTypes {
-        debug {
-            buildConfigField("String", "API_BASE_URL", "\"http://127.0.0.1:8787\"")
-            buildConfigField("String", "LOCAL_OWNER_TOKEN", "\"owner-dev-token\"")
-        }
-        release {
-            isMinifyEnabled = false
-            buildConfigField("String", "API_BASE_URL", "\"https://agentshelf.invalid\"")
-            buildConfigField("String", "LOCAL_OWNER_TOKEN", "\"\"")
-        }
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

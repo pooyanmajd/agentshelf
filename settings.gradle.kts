@@ -22,4 +22,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "AgentShelf"
 include(":app")
-include(":fixture")
