@@ -264,13 +264,6 @@ internal fun MiniAppControl(
     }
 }
 
-private enum class ItemEmphasis {
-    LIST,
-    FIXTURE,
-    SCORE,
-    STAT,
-}
-
 @Composable
 private fun ControlSurface(content: @Composable ColumnScope.() -> Unit) {
     Surface(
@@ -287,22 +280,12 @@ private fun ControlSurface(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun ItemCard(
-    component: MiniAppComponent,
-    emphasis: ItemEmphasis = ItemEmphasis.LIST,
-) {
+private fun ItemCard(component: MiniAppComponent) {
     ControlSurface {
         Text(component.label, style = MaterialTheme.typography.titleMedium)
-        if (emphasis == ItemEmphasis.SCORE || emphasis == ItemEmphasis.FIXTURE) {
-            Text(
-                "Saved values from this mini app",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         component.items.forEachIndexed { index, item ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ItemRow(item = item, emphasis = emphasis)
+            ItemRow(item)
         }
     }
 }
@@ -415,7 +398,7 @@ private fun StatsCard(component: MiniAppComponent) {
 }
 
 @Composable
-private fun ItemRow(item: MiniAppItem, emphasis: ItemEmphasis) {
+private fun ItemRow(item: MiniAppItem) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -424,11 +407,7 @@ private fun ItemRow(item: MiniAppItem, emphasis: ItemEmphasis) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = item.title,
-                style = if (emphasis == ItemEmphasis.STAT) {
-                    MaterialTheme.typography.bodyLarge
-                } else {
-                    MaterialTheme.typography.titleSmall
-                },
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Medium,
             )
             item.detail?.let {
@@ -449,11 +428,7 @@ private fun ItemRow(item: MiniAppItem, emphasis: ItemEmphasis) {
         item.value?.let {
             Text(
                 text = it,
-                style = if (emphasis == ItemEmphasis.SCORE) {
-                    MaterialTheme.typography.headlineSmall
-                } else {
-                    MaterialTheme.typography.titleMedium
-                },
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
         }

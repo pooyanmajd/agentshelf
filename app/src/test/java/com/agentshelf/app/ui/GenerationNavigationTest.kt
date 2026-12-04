@@ -10,6 +10,16 @@ class GenerationNavigationTest {
     private val generated = SavedMiniApp("app.new", "{}", MiniAppDefinition("New", emptyList()))
 
     @Test
+    fun appliedEditUpdatesShelfWithoutInterruptingAnotherEditor() {
+        val original = generated.copy(rawDefinition = "original")
+        val preview = RevisionPreview(original.id, "original", "{}", generated.definition, emptyList(), "Update")
+        val other = preview.copy(appId = "app.other")
+        val state = ShelfUiState(apps = listOf(original), selectedAppId = other.appId,
+            editPreview = other, isEditDialogOpen = true, editInstruction = "Keep typing")
+        assertEquals(state.copy(apps = listOf(generated)), state.withAppliedRevision(generated, preview))
+    }
+
+    @Test
     fun opensGeneratedAppFromCreate() {
         val state = ShelfUiState(destination = HostDestination.CREATE, isGenerating = true)
             .withGeneratedApp(generated)

@@ -61,6 +61,18 @@ data class ShelfUiState(
     val revisionHistory: List<MiniAppRevisionSummary> = emptyList(),
     val showRevisionHistory: Boolean = false,
 ) {
+    internal fun withAppliedRevision(saved: SavedMiniApp, preview: RevisionPreview): ShelfUiState {
+        val updated = copy(apps = apps.map { if (it.id == saved.id) saved else it }.sortedBy { it.definition.title.lowercase() })
+        if (editPreview !== preview) return updated
+        return updated.copy(
+            isEditDialogOpen = false,
+            isApplyingEdit = false,
+            editInstruction = "",
+            editPreview = null,
+            editError = null,
+        )
+    }
+
     internal fun withGeneratedApp(app: SavedMiniApp): ShelfUiState {
         val openReader = destination == HostDestination.CREATE
         return copy(
@@ -323,7 +335,7 @@ class AgentShelfViewModel(
             return
         }
         uiState = uiState.copy(isApplyingEdit = true, editError = null)
-        editJob = viewModelScope.launch {
+        viewModelScope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) {
                     store.applyRevision(
@@ -335,22 +347,11 @@ class AgentShelfViewModel(
                     )
                 }
                 cancelRemindersThatNoLongerMatch(current, saved)
-                val history = withContext(Dispatchers.IO) { store.revisionHistorySummaries(saved.id) }
-                uiState = uiState.copy(
-                    apps = uiState.apps.map { app -> if (app.id == saved.id) saved else app }
-                        .sortedBy { app -> app.definition.title.lowercase() },
-                    selectedAppId = saved.id,
-                    revisionHistory = history,
-                    isEditDialogOpen = false,
-                    isEditing = false,
-                    isApplyingEdit = false,
-                    editInstruction = "",
-                    editPreview = null,
-                    editError = null,
-                )
+                uiState = uiState.withAppliedRevision(saved, preview)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
+                if (uiState.editPreview !== preview) return@launch
                 val conflict = error.message.orEmpty().contains("changed", ignoreCase = true)
                 uiState = uiState.copy(
                     isApplyingEdit = false,
@@ -381,7 +382,7 @@ class AgentShelfViewModel(
 
     fun openRevisionHistory() {
         val app = selectedApp ?: return
-        uiState = uiState.copy(showRevisionHistory = true)
+        uiState = uiState.copy(showRevisionHistory = true, revisionHistory = emptyList())
         viewModelScope.launch {
             val history = withContext(Dispatchers.IO) { store.revisionHistorySummaries(app.id) }
             if (selectedApp?.id == app.id && uiState.showRevisionHistory) {
@@ -429,7 +430,7 @@ class AgentShelfViewModel(
                 val newComponent = new.definition.screens.getOrNull(screenIndex)
                     ?.components
                     ?.getOrNull(componentIndex)
-                val sameReminder = newComponent?.type == ComponentType.REMINDER &&
+                val sameReminder = newComponent == component &&
                     old.controlId(screenIndex, componentIndex) == new.controlId(screenIndex, componentIndex)
                 if (!sameReminder) {
                     runCatching {

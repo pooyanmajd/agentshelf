@@ -1,5 +1,6 @@
 package com.agentshelf.app.data
 
+import androidx.core.content.edit
 import android.content.SharedPreferences
 import com.agentshelf.app.model.ComponentType
 import com.agentshelf.app.model.MiniAppComponent
@@ -40,11 +41,11 @@ class SharedPreferencesKeyValueStore(
     }.toMap()
 
     override fun putString(key: String, value: String) {
-        preferences.edit().putString(key, value).apply()
+        preferences.edit { putString(key, value) }
     }
 
     override fun remove(key: String) {
-        preferences.edit().remove(key).apply()
+        preferences.edit { remove(key) }
     }
 
     override fun write(changes: Map<String, String>, removals: Set<String>) {
@@ -97,6 +98,7 @@ class MiniAppStore(
         return SavedMiniApp(id, rawDefinition, definition, ids)
     }
 
+    @Synchronized
     fun applyRevision(
         appId: String,
         expectedRawDefinition: String,

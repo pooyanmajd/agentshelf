@@ -1,5 +1,6 @@
 package com.agentshelf.app.ui
 
+import androidx.core.content.edit
 import android.content.Context
 import com.agentshelf.app.data.MiniAppStore
 import kotlinx.serialization.json.Json
@@ -56,10 +57,10 @@ internal class StudioArtworkCache(context: Context, appId: String, controlId: St
     fun write(sourceId: String, description: String, artwork: GeneratedStudioArtwork) {
         require(artwork.raw.length <= PosterSceneParser.MAX_SCENE_CHARS)
         val key = sceneKey(sourceId, description)
-        preferences.edit()
-            .putString(key, artwork.raw)
-            .putBoolean(visibilityKey(key), true)
-            .apply()
+        preferences.edit {
+            putString(key, artwork.raw)
+            putBoolean(visibilityKey(key), true)
+        }
     }
 
     fun isVisible(sourceId: String, description: String): Boolean {
@@ -67,9 +68,7 @@ internal class StudioArtworkCache(context: Context, appId: String, controlId: St
     }
 
     fun setVisible(sourceId: String, description: String, visible: Boolean) {
-        preferences.edit()
-            .putBoolean(visibilityKey(sceneKey(sourceId, description)), visible)
-            .apply()
+        preferences.edit { putBoolean(visibilityKey(sceneKey(sourceId, description)), visible) }
     }
 
     companion object {

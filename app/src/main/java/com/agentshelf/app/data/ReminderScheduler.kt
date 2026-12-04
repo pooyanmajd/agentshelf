@@ -1,5 +1,6 @@
 package com.agentshelf.app.data
 
+import androidx.core.content.edit
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
@@ -108,9 +109,7 @@ class ReminderReceiver : BroadcastReceiver() {
             ?: "A saved mini app has a reminder."
         if (screenIndex >= 0 && componentIndex >= 0) {
             context.getSharedPreferences(MiniAppStore.PREFERENCES_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .remove(ReminderScheduler.reminderKey(appId, screenIndex, componentIndex))
-                .apply()
+                .edit { remove(ReminderScheduler.reminderKey(appId, screenIndex, componentIndex)) }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

@@ -1,6 +1,6 @@
 package com.agentshelf.app.ui
 
-import android.graphics.Color as AndroidColor
+import androidx.core.graphics.toColorInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -306,7 +306,7 @@ private fun StudioPoster(
 }
 
 private fun posterColor(hex: String, opacity: Float = 1f): Color {
-    return Color(AndroidColor.parseColor(hex)).copy(alpha = opacity.coerceIn(0f, 1f))
+    return Color(hex.toColorInt()).copy(alpha = opacity.coerceIn(0f, 1f))
 }
 
 private fun List<PosterPoint>.toClosedPath(size: Size): Path {
