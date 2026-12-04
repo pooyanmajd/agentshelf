@@ -155,6 +155,8 @@ fun AgentShelfApp(viewModel: AgentShelfViewModel) {
                                 onDismissError = viewModel::dismissError,
                                 readValue = viewModel::readValue,
                                 writeValue = viewModel::writeValue,
+                                newsRepository = viewModel.newsRepository,
+                                reminderScheduler = viewModel.reminderScheduler,
                             )
                         }
                     }

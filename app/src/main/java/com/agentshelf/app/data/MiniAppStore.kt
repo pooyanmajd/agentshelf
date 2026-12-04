@@ -7,6 +7,7 @@ interface KeyValueStore {
     fun getString(key: String): String?
     fun values(): Map<String, String>
     fun putString(key: String, value: String)
+    fun remove(key: String)
 }
 
 class SharedPreferencesKeyValueStore(
@@ -20,6 +21,10 @@ class SharedPreferencesKeyValueStore(
 
     override fun putString(key: String, value: String) {
         preferences.edit().putString(key, value).apply()
+    }
+
+    override fun remove(key: String) {
+        preferences.edit().remove(key).apply()
     }
 }
 

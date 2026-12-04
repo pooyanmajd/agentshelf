@@ -80,9 +80,14 @@ class OllamaMiniAppGenerator(
         val instructions = """
             You design small, useful mini apps for an Android host called AgentShelf.
             Use 1 to 4 screens and give every screen a clear purpose.
-            Compose screens only from the host components: text, counter, check, and note.
-            A text component is static guidance. A counter starts at zero. A check starts unchecked. A note is editable.
-            Support the user's subject, not only sports. Use concise labels in the same language as the brief.
+            Use only the host components in the supplied schema. Support the user's subject, not only sports.
+            heading, text, progress, counter, check and note use label only. counter, check, note, progress and single-choice keep user values in the host.
+            list, fixtures, scores, stats and timeline use items with title and optional detail, value and status.
+            article requires label, body, source and date. table requires columns and rows with the same number of cells in every row.
+            single-choice requires 2 to 12 options. news requires sourceId bbc-sport or bbc-news and must not include invented headlines.
+            reminder requires minutes from 1 to 10080. The host asks the user before scheduling it.
+            Never claim a fixture, score or headline is live. Put time-sensitive content in news, fixtures or scores with honest status text.
+            Prefer a concise, usable composition over filling the limits. Use concise labels in the same language as the brief.
             Return only one JSON object matching the supplied schema. Do not use Markdown fences or extra commentary.
         """.trimIndent()
         return buildJsonObject {

@@ -118,4 +118,92 @@ class MiniAppValidatorTest {
             )
         }
     }
+
+    @Test
+    fun parsesExtendedComponentCatalog() {
+        val definition = MiniAppValidator.validate(
+            """
+            {
+              "title": "Match Weekend",
+              "screens": [
+                {
+                  "title": "Briefing",
+                  "components": [
+                    {"type": "heading", "label": "Saturday"},
+                    {
+                      "type": "article",
+                      "label": "Derby preview",
+                      "body": "Two sides meet after a short turnaround.",
+                      "source": "AgentShelf Desk",
+                      "date": "2026-12-04"
+                    },
+                    {
+                      "type": "fixtures",
+                      "label": "Fixtures",
+                      "items": [
+                        {"title": "North FC vs South FC", "detail": "League", "value": "15:00", "status": "Scheduled"}
+                      ]
+                    },
+                    {
+                      "type": "table",
+                      "label": "Standings",
+                      "columns": ["Team", "Points"],
+                      "rows": [["North FC", "24"], ["South FC", "21"]]
+                    },
+                    {"type": "single-choice", "label": "Travel", "options": ["Train", "Car"]},
+                    {"type": "news", "label": "Latest headlines", "sourceId": "bbc-sport"},
+                    {"type": "reminder", "label": "Leave for the match", "minutes": 45}
+                  ]
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        val components = definition.screens.single().components
+        assertEquals(ComponentType.ARTICLE, components[1].type)
+        assertEquals("AgentShelf Desk", components[1].source)
+        assertEquals("24", components[3].rows.first().last())
+        assertEquals(listOf("Train", "Car"), components[4].options)
+        assertEquals("bbc-sport", components[5].sourceId)
+        assertEquals(45, components[6].minutes)
+    }
+
+    @Test
+    fun rejectsNewsSourceOutsideHostCatalog() {
+        val error = assertThrows(MiniAppValidationException::class.java) {
+            MiniAppValidator.validate(
+                """{"title":"News","screens":[{"title":"Main","components":[{"type":"news","label":"Headlines","sourceId":"model.example"}]}]}""",
+            )
+        }
+        assertEquals(true, error.message.orEmpty().contains("Unsupported news source"))
+    }
+
+    @Test
+    fun rejectsTableRowWithWrongCellCount() {
+        assertThrows(MiniAppValidationException::class.java) {
+            MiniAppValidator.validate(
+                """{"title":"Table","screens":[{"title":"Main","components":[{"type":"table","label":"Stats","columns":["A","B"],"rows":[["one"]]}]}]}""",
+            )
+        }
+    }
+
+    @Test
+    fun rejectsReminderOutsideSupportedRange() {
+        assertThrows(MiniAppValidationException::class.java) {
+            MiniAppValidator.validate(
+                """{"title":"Reminder","screens":[{"title":"Main","components":[{"type":"reminder","label":"Too late","minutes":10081}]}]}""",
+            )
+        }
+    }
+
+    @Test
+    fun rejectsLiveClaimForAuthoredScores() {
+        val error = assertThrows(MiniAppValidationException::class.java) {
+            MiniAppValidator.validate(
+                """{"title":"Score","screens":[{"title":"Main","components":[{"type":"scores","label":"Live score","items":[{"title":"Home","value":"1"}]}]}]}""",
+            )
+        }
+        assertEquals(true, error.message.orEmpty().contains("cannot claim live status"))
+    }
 }

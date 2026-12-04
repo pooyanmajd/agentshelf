@@ -51,3 +51,23 @@ On a disposable API 34 Pixel 7 emulator, the welcome page offered guest access w
 The Create screen generated Football Match Tracker through local Ollama. Its reader opened with editable Match Setup, Live Score and Match Notes pages. The shelf also opened on the wider layout. Create and Settings were navigable at 135% font scale with system animations disabled. Physical-device frame pacing and TalkBack traversal remain unmeasured.
 
 [Welcome](design/welcome.jpg) · [Shelf](design/shelf.jpg) · [Create](design/create.jpg) · [Reader](design/reader.jpg) · [Dark settings](design/settings-dark.jpg) · [Wide shelf](design/wide.jpg)
+
+## Component catalog pass
+
+Checked on 4 December 2026 in the agent workspace.
+
+- `catalog.json` parsed as JSON and its 16 component wire names matched `ComponentType`.
+- `AndroidManifest.xml`, `strings.xml` and `ic_notification.xml` parsed as XML.
+- All four JSON examples in `docs/COMPONENTS.md` parsed successfully.
+- `git diff --check` reported no whitespace errors.
+- Added JUnit coverage for the extended catalog, invalid news source IDs, live-score claims, mismatched table rows, out-of-range reminders, bounded RSS parsing, empty feeds, malformed cached feeds and offline cache reopen.
+
+### Independent host checks
+
+Debug and release assembly passed. All 33 unit tests passed. Debug lint reported zero errors and five warnings.
+
+On an API 34 Pixel 7 emulator, local Ollama generated a Sports News Dashboard from a brief requesting sports headlines and a one-minute reminder. The dashboard loaded 20 BBC Sport stories and reopened them after a cold launch in airplane mode. Android handled denial and grant, cancellation and rescheduling. With the host in the background, the OS delivered the reminder. Tapping it in the notification shade reopened the dashboard.
+
+A separate prompt generated a Language Study Planner. Its selected Grammar Drills exercise and 70% progress survived a cold launch offline. A deterministic fixture exercised the complete 16-type catalog and loaded BBC News. A legacy Plant Care definition reopened with its original note.
+
+Reminders are one-shot local alarms. Device restart and Android force-stop can cancel pending alarms. Live score updates and background breaking-news subscriptions are outside the current catalog.
