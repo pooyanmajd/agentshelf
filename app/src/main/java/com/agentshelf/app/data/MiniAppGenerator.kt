@@ -5,7 +5,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -140,7 +139,7 @@ internal object OllamaResponseParser {
             throw MiniAppGenerationException("Ollama returned an unreadable response.", error)
         }
         val message = document["message"] as? JsonObject
-        val content = (message?.get("content") as? JsonPrimitive)?.contentOrNull
+        val content = (message?.get("content") as? JsonPrimitive)?.takeIf { it.isString }?.content
         if (content.isNullOrBlank()) {
             throw MiniAppGenerationException("Ollama returned no mini app definition.")
         }

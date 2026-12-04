@@ -27,6 +27,15 @@ class MiniAppGeneratorTest {
         }
     }
 
+    @Test
+    fun rejectsNonTextMessageContent() {
+        for (value in listOf("true", "23", "null")) {
+            assertThrows(MiniAppGenerationException::class.java) {
+                OllamaResponseParser.extractContent("""{"message":{"content":$value}}""")
+            }
+        }
+    }
+
     private fun jsonString(value: String): String {
         return buildString {
             append('"')

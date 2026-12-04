@@ -38,7 +38,18 @@ data class ShelfUiState(
     val session: SessionKind = SessionKind.NONE,
     val appearance: AppearancePreference = AppearancePreference.SYSTEM,
     val destination: HostDestination = HostDestination.WELCOME,
-)
+) {
+    internal fun withGeneratedApp(app: SavedMiniApp): ShelfUiState {
+        val openReader = destination == HostDestination.CREATE
+        return copy(
+            apps = (apps + app).sortedBy { it.definition.title.lowercase() },
+            selectedAppId = if (openReader) app.id else selectedAppId,
+            destination = if (openReader) HostDestination.READER else destination,
+            brief = "",
+            isGenerating = false,
+        )
+    }
+}
 
 class AgentShelfViewModel(
     private val store: MiniAppStore,
@@ -169,20 +180,8 @@ class AgentShelfViewModel(
             try {
                 val generated = withContext(Dispatchers.IO) { generator.generate(brief, modelName) }
                 val id = MiniAppStore.APP_PREFIX + UUID.randomUUID()
-                withContext(Dispatchers.IO) { store.saveApp(id, generated.rawDefinition) }
-                val apps = withContext(Dispatchers.IO) { store.loadApps() }
-                uiState = uiState.copy(
-                    apps = apps,
-                    selectedAppId = id,
-                    brief = "",
-                    isGenerating = false,
-                    error = null,
-                    destination = if (uiState.session == SessionKind.NONE) {
-                        HostDestination.WELCOME
-                    } else {
-                        HostDestination.READER
-                    },
-                )
+                val saved = withContext(Dispatchers.IO) { store.saveApp(id, generated.rawDefinition) }
+                uiState = uiState.withGeneratedApp(saved)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
