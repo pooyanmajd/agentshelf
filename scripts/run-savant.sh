@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
+case "${1:-}" in
+  ''|--probe|--check|--build|--review) ;;
+  *) echo "Usage: $0 [--check|--probe|--build|--review]" >&2; exit 2 ;;
+esac
+if (( $# > 1 )); then
+  echo "Expected at most one mode." >&2
+  exit 2
+fi
 root="$(cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$root"
 command -v codex >/dev/null || { echo 'Install Codex CLI first.' >&2; exit 1; }
 command -v python3 >/dev/null || { echo 'Install Python 3 first.' >&2; exit 1; }
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"; unset SUBQ_API_KEY' EXIT
+export CODEX_HOME="$tmp/codex"
+mkdir -p "$CODEX_HOME"
 codex debug models --bundled | python3 -c '
 import json, sys
 base=json.load(sys.stdin)["models"][0]
@@ -15,6 +25,8 @@ base.update(slug="subq-savant-1.4",display_name="SubQ Savant 1.4",
   default_reasoning_level="low",
   supported_reasoning_levels=[dict(effort=e,description=d) for e,d in
     [("low","Fastest"),("high","Deeper"),("max","Deepest")]],
+  tool_mode=None,apply_patch_tool_type=None,additional_speed_tiers=[],
+  experimental_supported_tools=[],use_responses_lite=False,
   service_tiers=[],default_service_tier=None,supports_reasoning_summary=False,support_verbosity=False)
 json.dump({"models":[base]},sys.stdout)
 ' >"$tmp/savant-models.json"
@@ -34,7 +46,18 @@ if [[ -z "${SUBQ_API_KEY:-}" ]]; then
   [[ -n "$SUBQ_API_KEY" ]] || exit 1
   export SUBQ_API_KEY
 fi
-codex --sandbox workspace-write \
+prompt="Implement AgentShelf end to end. Start by reading AGENTS.md and docs/PRODUCT.md with the shell tool. Make actual changes and verify the acceptance gates. Do not push or deploy."
+args=(--sandbox workspace-write)
+if [[ "${1:-}" == '--probe' ]]; then
+  args=(exec --json --sandbox read-only)
+  prompt="Use the shell to run git rev-parse HEAD. Return the hash from the command."
+elif [[ "${1:-}" == '--review' ]]; then
+  args=(exec --json --sandbox workspace-write)
+  prompt="Review the complete AgentShelf working tree including all new files. Read the product contract. Find and fix concrete correctness, security and usability issues in the implementation, development scripts and CI. Add regression coverage for important fixes and remove obsolete task artifacts. Keep changes focused. Run available verification. Do not commit, push or deploy. Report fixes and outstanding issues."
+elif [[ "${1:-}" == '--build' ]]; then
+  args=(exec --json --sandbox workspace-write)
+fi
+codex "${args[@]}" \
   -c 'model="subq-savant-1.4"' \
   -c 'model_provider="subq"' \
   -c "model_catalog_json=\"$tmp/savant-models.json\"" \
@@ -44,4 +67,4 @@ codex --sandbox workspace-write \
   -c 'model_providers.subq.wire_api="responses"' \
   -c 'shell_environment_policy.inherit="core"' \
   -c 'shell_environment_policy.exclude=["SUBQ_API_KEY","OPENAI_API_KEY","ANTHROPIC_API_KEY","GITHUB_TOKEN","GH_TOKEN"]' \
-  "Implement AgentShelf end to end. Follow AGENTS.md and docs/PRODUCT.md. Make actual changes and verify the acceptance gates. Do not push or deploy."
+  "$prompt"

@@ -2,12 +2,11 @@
 
 Install Java, Git, Python 3, Codex CLI, and the official
 [Android CLI](https://developer.android.com/tools/agents/android-cli).
-Install platform tools, API 36 and build tools 36.0.0 to start, then align
-versions with the project the implementation agent generates.
+Install platform tools, API 36 for the fixture, API 37.1 for the storefront, and build tools 36.0.0 for fixture signing.
 
 ```sh
 android --no-metrics init
-android --no-metrics sdk install 'platforms;android-36' 'build-tools;36.0.0' platform-tools
+android --no-metrics sdk install 'platforms;android-36' 'platforms;android-37.1' 'build-tools;36.0.0' platform-tools
 android --no-metrics skills list
 ./scripts/setup-android-skills.sh
 ```
@@ -28,6 +27,8 @@ command argument, paste it into chat, or add it to project configuration.
 git switch -c savant/build
 ./scripts/run-savant.sh
 ```
+
+For a noninteractive implementation review, including untracked source files, run `./scripts/run-savant.sh --review`. Savant can edit the checkout and run tests. Review and publish the resulting diff yourself.
 
 To validate the local harness without using the network or a key:
 
