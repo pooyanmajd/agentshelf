@@ -17,3 +17,5 @@ app/build/
 .gradle-user/
 __pycache__/
 *.pyc
+
+/.runs/

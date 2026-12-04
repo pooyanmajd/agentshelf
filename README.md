@@ -1,15 +1,11 @@
 # AgentShelf
 
-Describe an idea and open the resulting mini app inside AgentShelf. A local model chooses screens and native controls from a fixed catalog. The shelf saves each definition and its user-entered values on the device. Saved apps work offline.
+Describe a task. AgentShelf generates a mini app from its own native screens and controls, opens it inside the Android host, and saves it for later.
 
-## Run locally
+## Build handoff
 
-Start Ollama on the development machine and use an already installed model listed by `ollama list`. Select an Android emulator with `ANDROID_SERIAL` and run `./scripts/dev.sh`. This starts the Android host and forwards its local generation requests to Ollama. Under **Model settings**, enter the installed model name. The default is `qwen3.6:35b`.
+Start with [the product brief](docs/PRODUCT.md) and [the implementation instructions](AGENTS.md). This branch begins with the Android build scaffold. Savant owns the implementation and tests.
 
-Try “A football match tracker with scores for both teams, a match-day checklist and match notes.” Choose **Create mini app**, change a score, return to the shelf and reopen it.
+Run `./scripts/run-savant.sh --check` to check the model catalog locally. Run `./scripts/run-savant.sh --build` to start the builder. Follow `tail -f .runs/latest.log` from this directory for timestamped progress. The launcher reads the SubQ key from the environment or a hidden terminal prompt.
 
-## Rendering contract
-
-The model returns a title and an ordered list of screens. Each screen has a title and a list of text, counter, check or note components. The host validates the response before saving it, draws native Compose controls and owns all interactions and storage. The schema lives in [catalog.json](app/src/main/assets/catalog.json). This is an app-specific declarative UI format.
-
-[Product brief](docs/PRODUCT.md) · [Generated football scoreboard](docs/football-scoreboard.png)
+The launcher uses the [SubQ coding-agent guide](https://docs.subq.ai/cookbook/coding-agents/) with a per-run Codex configuration, the Responses endpoint and ordinary shell tools. The build run requests high reasoning effort. Ollama supplies the separate model used by the Android app during local development.

@@ -27,7 +27,7 @@ base.update(slug="subq-savant-1.4",display_name="SubQ Savant 1.4",
     [("low","Fastest"),("high","Deeper"),("max","Deepest")]],
   tool_mode=None,apply_patch_tool_type=None,additional_speed_tiers=[],
   experimental_supported_tools=[],use_responses_lite=False,
-  service_tiers=[],default_service_tier=None,supports_reasoning_summary=False,support_verbosity=False)
+  service_tiers=[],default_service_tier=None,supports_reasoning_summary_parameter=False,support_verbosity=False)
 json.dump({"models":[base]},sys.stdout)
 ' >"$tmp/savant-models.json"
 if [[ "${1:-}" == '--check' ]]; then
@@ -55,9 +55,14 @@ elif [[ "${1:-}" == '--review' ]]; then
   args=(exec --json --sandbox workspace-write)
   prompt="Review the complete AgentShelf working tree including all new files. Read the product contract. Find and fix concrete correctness, security and usability issues in the implementation, development scripts and CI. Add regression coverage for important fixes and remove obsolete task artifacts. Keep changes focused. Run available verification. Do not commit, push or deploy. Report fixes and outstanding issues."
 elif [[ "${1:-}" == '--build' ]]; then
-  args=(exec --json --sandbox workspace-write)
+  args=(exec --json --sandbox workspace-write -c 'model_reasoning_effort="high"')
+  mkdir -p .runs
+  logfile="$(mktemp ".runs/build-$(date +%Y%m%d-%H%M%S)-XXXXXX")"
+  ln -sfn "$(basename "$logfile")" .runs/latest.log
+  echo "Live log: $root/.runs/latest.log"
 fi
-codex "${args[@]}" \
+run_codex() {
+  codex "${args[@]}" \
   -c 'model="subq-savant-1.4"' \
   -c 'model_provider="subq"' \
   -c "model_catalog_json=\"$tmp/savant-models.json\"" \
@@ -68,3 +73,9 @@ codex "${args[@]}" \
   -c 'shell_environment_policy.inherit="core"' \
   -c 'shell_environment_policy.exclude=["SUBQ_API_KEY","OPENAI_API_KEY","ANTHROPIC_API_KEY","GITHUB_TOKEN","GH_TOKEN"]' \
   "$prompt"
+}
+if [[ "${1:-}" == '--build' ]]; then
+  run_codex | python3 -u scripts/savant-log.py | tee -a "$logfile"
+else
+  run_codex
+fi
