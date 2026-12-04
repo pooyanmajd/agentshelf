@@ -329,43 +329,26 @@ private fun MiniAppShelfCard(
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.medium,
     ) {
-        Column(
-            modifier = Modifier.padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Row(verticalAlignment = Alignment.Top) {
-                ShelfMonogram(size = 34.dp, filled = false)
-                Spacer(Modifier.weight(1f))
-                Box(
-                    modifier = Modifier
-                        .width(32.dp)
-                        .height(3.dp)
-                        .background(MaterialTheme.colorScheme.secondary),
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StudioImage(
+                sourceId = app.definition.coverSourceId ?: studioCover(app.definition.title),
+                description = "",
+                modifier = Modifier.size(102.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
                     app.definition.title,
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val screens = app.definition.screens.size
                 Text(
-                    "${app.definition.screens.size} ${if (app.definition.screens.size == 1) "screen" else "screens"} · $componentCount controls",
+                    "$screens ${if (screens == 1) "screen" else "screens"} · $componentCount ${if (componentCount == 1) "component" else "components"}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Open",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "Saved locally",
-                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

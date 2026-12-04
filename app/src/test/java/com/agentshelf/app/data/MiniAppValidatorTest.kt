@@ -7,6 +7,15 @@ import org.junit.Test
 
 class MiniAppValidatorTest {
     @Test
+    fun acceptsOnlyBundledCoverImages() {
+        val raw = """{"title":"My app","coverSourceId":"ocean","screens":[{"title":"Today","components":[{"type":"note","label":"Log"}]}]}"""
+        assertEquals("ocean", MiniAppValidator.validate(raw).coverSourceId)
+        assertThrows(MiniAppValidationException::class.java) {
+            MiniAppValidator.validate(raw.replace("ocean", "missing-image"))
+        }
+    }
+
+    @Test
     fun parsesFootballTracker() {
         val definition = MiniAppValidator.validate(
             """
@@ -206,4 +215,73 @@ class MiniAppValidatorTest {
         }
         assertEquals(true, error.message.orEmpty().contains("cannot claim live status"))
     }
+    @Test
+    fun parsesHostOwnedImageSource() {
+        val definition = MiniAppValidator.validate(
+            """{"title":"Plant Studio","screens":[{"title":"Today","components":[{"type":"image","label":"A sunlit greenhouse","sourceId":"botanical"}]}]}""",
+        )
+
+        val image = definition.screens.single().components.single()
+        assertEquals(ComponentType.IMAGE, image.type)
+        assertEquals("A sunlit greenhouse", image.label)
+        assertEquals("botanical", image.sourceId)
+    }
+
+    @Test
+    fun validatesAndStripsKnownEditOrigins() {
+        val previous = MiniAppValidator.validate(
+            """{"title":"Notes","screens":[{"title":"Today","components":[{"type":"note","label":"Leaf notes"}]}]}""",
+        )
+
+        val edit = MiniAppValidator.validateEdit(
+            raw = """{"title":"Notes","screens":[{"title":"Today","components":[{"type":"note","label":"Plant observations","originId":"origin-note"}]}]}""",
+            previousDefinition = previous,
+            previousControlIds = listOf(listOf("origin-note")),
+        )
+
+        assertEquals("Plant observations", edit.definition.screens.single().components.single().label)
+        assertEquals(listOf(listOf("origin-note")), edit.originControlIds)
+        assertEquals(false, edit.rawDefinition.contains("originId"))
+    }
+
+    @Test
+    fun rejectsUnknownDuplicateAndTypeChangingEditOrigins() {
+        val previous = MiniAppValidator.validate(
+            """{"title":"Checks","screens":[{"title":"Today","components":[{"type":"check","label":"Done"},{"type":"note","label":"Notes"}]}]}""",
+        )
+        val previousIds = listOf(listOf("origin-check", "origin-note"))
+
+        assertThrows(MiniAppValidationException::class.java) {
+            MiniAppValidator.validateEdit(
+                """{"title":"Checks","screens":[{"title":"Today","components":[{"type":"check","label":"Done","originId":"missing"}]}]}""",
+                previous,
+                previousIds,
+            )
+        }
+        assertThrows(MiniAppValidationException::class.java) {
+            MiniAppValidator.validateEdit(
+                """{"title":"Checks","screens":[{"title":"Today","components":[{"type":"check","label":"One","originId":"origin-check"},{"type":"check","label":"Two","originId":"origin-check"}]}]}""",
+                previous,
+                previousIds,
+            )
+        }
+        assertThrows(MiniAppValidationException::class.java) {
+            MiniAppValidator.validateEdit(
+                """{"title":"Checks","screens":[{"title":"Today","components":[{"type":"counter","label":"Count","originId":"origin-note"}]}]}""",
+                previous,
+                previousIds,
+            )
+        }
+    }
+
+    @Test
+    fun rejectsImageSourceOutsideHostCatalog() {
+        val error = assertThrows(MiniAppValidationException::class.java) {
+            MiniAppValidator.validate(
+                """{"title":"Remote image","screens":[{"title":"Main","components":[{"type":"image","label":"Model image","sourceId":"https://example.com/photo.jpg"}]}]}""",
+            )
+        }
+        assertEquals(true, error.message.orEmpty().contains("Unsupported image source"))
+    }
+
 }

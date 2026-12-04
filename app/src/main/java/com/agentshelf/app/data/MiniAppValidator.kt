@@ -5,6 +5,7 @@ import com.agentshelf.app.model.MiniAppComponent
 import com.agentshelf.app.model.MiniAppDefinition
 import com.agentshelf.app.model.MiniAppItem
 import com.agentshelf.app.model.MiniAppScreen
+import com.agentshelf.app.model.StudioImageSources
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -12,6 +13,12 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 class MiniAppValidationException(message: String, cause: Throwable? = null) : IllegalArgumentException(message, cause)
+
+data class ValidatedMiniAppEdit(
+    val rawDefinition: String,
+    val definition: MiniAppDefinition,
+    val originControlIds: List<List<String?>>,
+)
 
 object MiniAppValidator {
     const val MAX_DEFINITION_BYTES = 64_000
@@ -35,6 +42,7 @@ object MiniAppValidator {
     const val MAX_SCREENS = 6
     const val MAX_COMPONENTS_PER_SCREEN = 12
     const val MAX_TOTAL_COMPONENTS = 72
+    const val MAX_ORIGIN_ID_LENGTH = 120
 
     private val json = Json {
         isLenient = false
@@ -44,6 +52,7 @@ object MiniAppValidator {
     private val screenKeys = setOf("title", "components")
     private val baseComponentKeys = setOf("type", "label")
     private val itemKeys = setOf("title", "detail", "value", "status")
+    private const val ORIGIN_FIELD = "originId"
     private val liveClaimPattern = Regex("\\blive\\b", RegexOption.IGNORE_CASE)
 
     fun validate(raw: String): MiniAppDefinition {
@@ -62,7 +71,11 @@ object MiniAppValidator {
         }
 
         val document = root.requireObject("The definition must be a JSON object.")
-        document.requireExactKeys(rootKeys, "definition")
+        document.requireAllowedKeys(rootKeys + "coverSourceId", "definition")
+        val cover = document.requireOptionalText("coverSourceId", "Cover image", 40)
+        if (cover != null && !StudioImageSources.isSupported(cover)) {
+            throw MiniAppValidationException("Unknown cover image.")
+        }
         val title = document.requireText("title", "App title", MAX_TITLE_LENGTH)
         val screens = document.requireArray("screens", "screens")
         if (screens.size !in 1..MAX_SCREENS) {
@@ -87,7 +100,87 @@ object MiniAppValidator {
         if (totalComponents > MAX_TOTAL_COMPONENTS) {
             throw MiniAppValidationException("The mini app has too many components (maximum $MAX_TOTAL_COMPONENTS).")
         }
-        return MiniAppDefinition(title, parsedScreens)
+        return MiniAppDefinition(title, parsedScreens, cover)
+    }
+
+    fun validateEdit(
+        raw: String,
+        previousDefinition: MiniAppDefinition,
+        previousControlIds: List<List<String>>,
+    ): ValidatedMiniAppEdit {
+        if (raw.isBlank()) {
+            throw MiniAppValidationException("The model returned an empty edit.")
+        }
+        if (raw.toByteArray(Charsets.UTF_8).size > MAX_DEFINITION_BYTES) {
+            throw MiniAppValidationException("The edited definition is too large.")
+        }
+        val root = try {
+            json.parseToJsonElement(raw)
+        } catch (error: Exception) {
+            throw MiniAppValidationException("The model returned malformed JSON. Retry the edit.", error)
+        }
+        val document = root.requireObject("The edited definition must be a JSON object.")
+        val screens = document["screens"] as? JsonArray
+            ?: throw MiniAppValidationException("The edited definition needs a screens list.")
+
+        val previousById = buildMap {
+            previousDefinition.screens.forEachIndexed { screenIndex, screen ->
+                screen.components.forEachIndexed { componentIndex, component ->
+                    val id = previousControlIds.getOrNull(screenIndex)?.getOrNull(componentIndex)
+                    if (!id.isNullOrBlank()) put(id, component.type)
+                }
+            }
+        }
+        val usedOrigins = mutableSetOf<String>()
+        val originsByPosition = mutableListOf<MutableList<String?>>()
+        val strippedScreens = screens.mapIndexed { screenIndex, screenElement ->
+            val screen = screenElement.requireObject("Screen ${screenIndex + 1} must be an object.")
+            val components = screen["components"] as? JsonArray
+                ?: throw MiniAppValidationException("Screen ${screenIndex + 1} needs a components list.")
+            val origins = mutableListOf<String?>()
+            val strippedComponents = components.mapIndexed { componentIndex, componentElement ->
+                val component = componentElement.requireObject(
+                    "Component ${componentIndex + 1} on screen ${screenIndex + 1} must be an object.",
+                )
+                val typeName = component.requireText("type", "Component type", 30)
+                val type = ComponentType.fromWireName(typeName)
+                    ?: throw MiniAppValidationException("Unsupported component \"$typeName\".")
+                val origin = component.requireOptionalText(
+                    name = ORIGIN_FIELD,
+                    description = "Component origin",
+                    maxLength = MAX_ORIGIN_ID_LENGTH,
+                )
+                if (origin != null) {
+                    val previousType = previousById[origin]
+                        ?: throw MiniAppValidationException("The edit references an unknown previous component.")
+                    if (previousType != type) {
+                        throw MiniAppValidationException(
+                            "The edit changes a ${previousType.wireName} into a ${type.wireName} while keeping its identity.",
+                        )
+                    }
+                    if (!usedOrigins.add(origin)) {
+                        throw MiniAppValidationException("The edit reuses the same previous component more than once.")
+                    }
+                }
+                origins.add(origin)
+                JsonObject(component.filterKeys { it != ORIGIN_FIELD })
+            }
+            originsByPosition.add(origins)
+            JsonObject(
+                screen.filterKeys { it != "components" } + (
+                    "components" to JsonArray(strippedComponents)
+                    ),
+            )
+        }
+        val strippedDocument = JsonObject(
+            document.filterKeys { it != "screens" } + ("screens" to JsonArray(strippedScreens)),
+        )
+        val strippedRaw = strippedDocument.toString()
+        return ValidatedMiniAppEdit(
+            rawDefinition = strippedRaw,
+            definition = validate(strippedRaw),
+            originControlIds = originsByPosition,
+        )
     }
 
     private fun parseComponent(element: JsonElement, componentIndex: Int, screenIndex: Int): MiniAppComponent {
@@ -180,6 +273,16 @@ object MiniAppValidator {
                 }
                 MiniAppComponent(type = type, label = label, minutes = minutes)
             }
+
+            ComponentType.IMAGE -> {
+                val sourceId = component.requireText("sourceId", "Image source id", 40)
+                if (!StudioImageSources.isSupported(sourceId)) {
+                    throw MiniAppValidationException(
+                        "Unsupported image source \"$sourceId\". Use ${StudioImageSources.all.joinToString()}.",
+                    )
+                }
+                MiniAppComponent(type = type, label = label, sourceId = sourceId)
+            }
         }
     }
 
@@ -204,6 +307,7 @@ object MiniAppValidator {
         ComponentType.SINGLE_CHOICE -> baseComponentKeys + "options"
         ComponentType.NEWS -> baseComponentKeys + "sourceId"
         ComponentType.REMINDER -> baseComponentKeys + "minutes"
+        ComponentType.IMAGE -> baseComponentKeys + "sourceId"
     }
 
     private fun JsonObject.requireItems(description: String): List<MiniAppItem> {

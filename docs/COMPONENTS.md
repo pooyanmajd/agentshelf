@@ -8,7 +8,7 @@ Implement real optional local reminder notifications. Require a user action to s
 
 ## Implemented component catalog
 
-The host accepts 16 component wire names. A definition still has `title` and 1 to 6 `screens`, each screen has a `title` and 1 to 12 `components`, and the whole app is limited to 72 components and 64 KB of UTF-8 JSON.
+The host accepts 17 component wire names. A definition still has `title` and 1 to 6 `screens`, each screen has a `title` and 1 to 12 `components`, and the whole app is limited to 72 components and 64 KB of UTF-8 JSON.
 
 | Type | Required fields | Optional or interactive data |
 | --- | --- | --- |
@@ -20,8 +20,17 @@ The host accepts 16 component wire names. A definition still has `title` and 1 t
 | `single-choice` | `label`, `options` | 2 to 12 distinct options, one selection saved |
 | `news` | `label`, `sourceId` | `bbc-sport` or `bbc-news`, fetched on demand |
 | `reminder` | `label`, `minutes` | 1 to 10080 minutes, scheduled only after a user action |
+| `image` | `label`, `sourceId` | A bundled topic photo. `label` is the accessible description |
 
-All unknown fields are rejected. The existing `{"type":"text","label":"..."}` style remains valid, so saved v1 mini apps and their `state.<appId>.<screen>.<component>` values continue to reopen.
+All unknown fields are rejected. The existing `{"type":"text","label":"..."}` style remains valid, so saved v1 mini apps and their `state.<appId>.<screen>.<component>` values continue to reopen. Values written by the current app use stable control identities under `control.*`. A legacy app keeps positional lookup only while it still has an explicit legacy identity. On its first revision, the host migrates values to control identities, records the initial definition in history if needed, writes the ledger and removes the positional keys in one atomic preferences commit.
+
+### Bundled images
+
+`image.sourceId` is restricted to `stadium`, `botanical`, `newsroom`, `mountains`, `ocean`, `city`, `library`, `kitchen` or `space`. The photos are local app assets, so rendering them needs no network permission. `label` is the accessible description and is also shown to assistive technology.
+
+```json
+{"type": "image", "label": "A quiet library reading room", "sourceId": "library"}
+```
 
 ### Content components
 
@@ -124,6 +133,14 @@ The model can select only those two host-owned source IDs. The app maps each ID 
 ```
 
 A reminder is inert until the user taps **Schedule reminder**. On Android 13 and later the app requests notification permission and explains a denial. Scheduling uses `AlarmManager`, stores the trigger time under a key containing the app, screen and component indexes, and offers **Cancel**. Delivery is an inexact alarm and can be delayed by OS power management. Tapping the notification opens the owning mini app.
+
+A revision keeps a scheduled reminder only when the same reminder control remains at the same screen and component position. If a reminder is moved, removed or replaced, its old alarm is cancelled. The edit flow does not reschedule it automatically.
+
+### Edit with AI and revision history
+
+Use **Edit with AI** inside a saved mini app to request additions, removals or reorganization. AgentShelf sends the complete current definition and instruction to the configured local Ollama model, validates the reply, and shows a preview before **Apply changes** is available. **Back** discards the preview. A failed, conflicting or discarded edit does not change the saved definition or history.
+
+Applied edits keep the mini app ID. The edit request annotates each existing component with a host origin reference. The model may return that reference only for a component that continues the same previous component, and the host rejects unknown, duplicate, type-changing or otherwise invalid references. Origin metadata is stripped before the declarative definition is saved. Valid origins retain checkbox, counter, note, progress and single-choice values across renames, inserts, moves, removals and reordered duplicate labels. New or ambiguous controls without an origin receive new identities and start empty. **History** shows the stored instructions after a restart. History is read-only and capped at 50 revisions.
 
 ### Legacy payload
 

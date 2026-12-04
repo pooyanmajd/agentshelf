@@ -280,6 +280,42 @@
                     "minutes"
                   ],
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "image"
+                      ]
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 240
+                    },
+                    "sourceId": {
+                      "type": "string",
+                      "enum": [
+                        "stadium",
+                        "botanical",
+                        "newsroom",
+                        "mountains",
+                        "ocean",
+                        "city",
+                        "library",
+                        "kitchen",
+                        "space"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "label",
+                    "sourceId"
+                  ],
+                  "additionalProperties": false
                 }
               ]
             },
@@ -295,6 +331,20 @@
       },
       "minItems": 1,
       "maxItems": 6
+    },
+    "coverSourceId": {
+      "type": "string",
+      "enum": [
+        "stadium",
+        "botanical",
+        "newsroom",
+        "mountains",
+        "ocean",
+        "city",
+        "library",
+        "kitchen",
+        "space"
+      ]
     }
   },
   "required": [

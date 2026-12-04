@@ -30,14 +30,18 @@ The model name is configurable under **Model settings**. The initial value is `q
 - Describe an idea and follow generation progress until the mini app opens.
 - Retry a failure without losing the brief.
 - Navigate one or more generated screens.
-- Use native headings, lists, articles, fixtures, scores, stats, tables, timelines, progress, single-choice input, counters, checklists, and editable notes.
+- Use native headings, lists, articles, fixtures, scores, stats, tables, timelines, progress, single-choice input, counters, checklists, editable notes, and bundled topic images.
+- Edit a saved mini app with AI, review the proposed structure, then apply or discard it without changing the app before confirmation.
+- Reopen per-app revision history, including the instruction that produced each revision, after a restart.
 - Load sports or general headlines on demand from the two host-owned news source IDs, with saved headlines available offline.
 - Schedule or cancel a local reminder from a mini app after granting Android notification permission.
-- Keep values isolated per mini app and reopen them after the host process is killed.
+- Keep values isolated per mini app and reopen them after the host process is killed. Checkbox, counter, note, progress and single-choice values follow exact matching controls across inserts, moves and removals.
 - Open saved apps without a model connection.
 - Read definitions and values saved by the preceding prototype under the `mini-apps-v1` preferences name.
 
 Definitions are limited to 64 KB, 6 screens, 12 components per screen, and 72 components overall. Unknown fields and component types are rejected before storage. The JSON schema sent to Ollama lives in [catalog.json](app/src/main/assets/catalog.json).
+
+Covers and inline images can use the bundled `stadium`, `botanical`, `newsroom`, `mountains`, `ocean`, `city`, `library`, `kitchen` and `space` sources. The image control can also generate an original vector poster with the selected local model. See the [studio guide](docs/STUDIO.md). AI editing requires the configured local Ollama model. A generated edit is validated and shown as a preview before it can be applied. Revision history is capped at 50 entries and is read-only. During an AI edit, validated origin references preserve values when a control is renamed or duplicate labels are reordered. Without an origin, only an exact unique match can preserve a value, so ambiguous controls start empty. Legacy positional values are migrated once and their indexed keys are erased in the same atomic write. A scheduled reminder is kept only when its reminder control remains at the same position with the same identity. Moved or removed reminders are cancelled rather than reassigned.
 
 ## Source layout
 
